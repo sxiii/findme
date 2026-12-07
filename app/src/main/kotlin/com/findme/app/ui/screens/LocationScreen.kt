@@ -35,6 +35,9 @@ import com.google.android.gms.location.LocationServices
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.content.Context
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,7 +169,80 @@ fun LocationScreen(isDarkMode: Boolean) {
                     ) {
                         Icon(Icons.Filled.MyLocation, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isLoading) "Locating..." else "Get Location")
+                        Text(if (isLoading) "Locating..." else "Get GPS Location")
+                    }
+
+                    // Manual Coordinate Search Card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Or Search Custom Coordinates",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = latInput,
+                                    onValueChange = { latInput = it },
+                                    label = { Text("Lat") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = lonInput,
+                                    onValueChange = { lonInput = it },
+                                    label = { Text("Lon") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        isLoading = true
+                                        error = null
+                                        try {
+                                            val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude")
+                                            val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude")
+                                            require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
+                                            require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
+                                            location = LocationCoordinates(lat, lon)
+                                            fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+                                                if (info != null) {
+                                                    placeInfo = info
+                                                    error = null
+                                                } else {
+                                                    error = err
+                                                }
+                                                isLoading = false
+                                            }
+                                            repository.getNearbyPois(lat, lon).onSuccess { pois ->
+                                                nearbyPois = pois
+                                            }
+                                            runCatching {
+                                                geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+                                            }
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "Invalid coordinates"
+                                            isLoading = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !isLoading
+                            ) {
+                                Text("Search Coordinates & Load POIs")
+                            }
+                        }
                     }
 
                     if (isLoading) {
@@ -310,6 +386,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         try {
                                             val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude value")
                                             val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude value")
+                                            require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
+                                            require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
                                             geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
                                         } catch (e: Exception) {
                                             geoHackError = e.message ?: "Failed to fetch GeoHack DB"

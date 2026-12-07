@@ -12,4 +12,11 @@
     <string name="coordinates">Coordinates</string>
     <string name="map">Map</string>
     <string name="dark_mode">Dark Mode</string>
+    <string name="permission_required">Location permission required</string>
+    <string name="permission_required_desc">Grant location permission to find what\u2019s around you.</string>
+    <string name="grant_permission">Grant Location Permission</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied to clipboard</string>
+    <string name="dms_format">DMS</string>
+    <string name="dd_format">Decimal</string>
 </resources>
