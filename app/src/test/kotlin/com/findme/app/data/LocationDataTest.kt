@@ -30,20 +30,20 @@ class LocationDataTest {
 
     @Test
     fun geoHackPageUrl_outOfRangeLatitude_throws() {
-        assertFailsWith<IllegalArgumentException> {
+        assertThrows(IllegalArgumentException::class.java) {
             GeoHackPageExtractor.pageUrl(91.0, 0.0)
         }
-        assertFailsWith<IllegalArgumentException> {
+        assertThrows(IllegalArgumentException::class.java) {
             GeoHackPageExtractor.pageUrl(-91.0, 0.0)
         }
     }
 
     @Test
     fun geoHackPageUrl_outOfRangeLongitude_throws() {
-        assertFailsWith<IllegalArgumentException> {
+        assertThrows(IllegalArgumentException::class.java) {
             GeoHackPageExtractor.pageUrl(0.0, 181.0)
         }
-        assertFailsWith<IllegalArgumentException> {
+        assertThrows(IllegalArgumentException::class.java) {
             GeoHackPageExtractor.pageUrl(0.0, -181.0)
         }
     }
