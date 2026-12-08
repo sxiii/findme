@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -80,6 +81,7 @@ fun PlaceCard(placeInfo: PlaceInfo) {
                     onCopy = {
                         val clip = ClipData.newPlainText("Description", placeInfo.displayName)
                         clipboardManager.setPrimaryClip(clip)
+                        Toast.makeText(context, "Copied description", Toast.LENGTH_SHORT).show()
                     }
                 )
                 InfoRowWithCopy(
@@ -88,6 +90,7 @@ fun PlaceCard(placeInfo: PlaceInfo) {
                     onCopy = {
                         val clip = ClipData.newPlainText("Address", placeInfo.address)
                         clipboardManager.setPrimaryClip(clip)
+                        Toast.makeText(context, "Copied address", Toast.LENGTH_SHORT).show()
                     }
                 )
                 val coordsString = "${String.format("%.6f", placeInfo.coordinates.latitude)}, ${String.format("%.6f", placeInfo.coordinates.longitude)}"
@@ -97,6 +100,7 @@ fun PlaceCard(placeInfo: PlaceInfo) {
                     onCopy = {
                         val clip = ClipData.newPlainText("Coordinates", coordsString)
                         clipboardManager.setPrimaryClip(clip)
+                        Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
                     }
                 )
             }

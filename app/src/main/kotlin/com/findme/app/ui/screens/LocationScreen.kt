@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -329,6 +330,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     "${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}"
                                                 )
                                                 clipboardManager.setPrimaryClip(clip)
+                                                Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
                                             },
                                             onSharePoi = {
                                                 val shareText = buildString {
