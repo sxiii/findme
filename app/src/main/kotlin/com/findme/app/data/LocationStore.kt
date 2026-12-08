@@ -1,0 +1,47 @@
+package com.findme.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "findme_preferences")
+
+/** Persists the last searched coordinate so the app can restore it on launch. */
+object LocationStore {
+    private val LAT_KEY = doublePreferencesKey("last_latitude")
+    private val LON_KEY = doublePreferencesKey("last_longitude")
+    private val LAST_SEARCH_KEY = stringPreferencesKey("last_search_timestamp")
+
+    @Volatile private var store: DataStore<Preferences>? = null
+
+    fun init(context: Context) {
+        if (store == null) {
+            store = context.applicationContext.dataStore
+        }
+    }
+
+    private val dataStore: DataStore<Preferences>
+        get() = store ?: error("LocationStore not initialized. Call LocationStore.init(context) first.")
+
+    /** Saves the last searched latitude/longitude plus a timestamp. */
+    suspend fun saveLastLocation(latitude: Double, longitude: Double) {
+        dataStore.edit { preferences ->
+            preferences[LAT_KEY] = latitude
+            preferences[LON_KEY] = longitude
+            preferences[LAST_SEARCH_KEY] = System.currentTimeMillis().toString()
+        }
+    }
+
+    /** Loads the last saved latitude/longitude, or null if none has been saved yet. */
+    suspend fun loadLastLocation(): Pair<Double, Double>? {
+        val prefs = dataStore.data.first()
+        val lat = prefs[LAT_KEY] ?: return null
+        val lon = prefs[LON_KEY] ?: return null
+        return Pair(lat, lon)
+    }
+}

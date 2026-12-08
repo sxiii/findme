@@ -18,6 +18,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.Atm
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +41,7 @@ import com.findme.app.data.GeoHackPageExtractor
 import com.findme.app.data.GeoHackProviderLinks
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.LocationRepository
+import com.findme.app.data.LocationStore
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.PlaceInfo
 import com.findme.app.ui.components.MapView
@@ -76,6 +85,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                 location = LocationCoordinates(lat, lon)
                 latInput = String.format(Locale.US, "%.6f", lat)
                 lonInput = String.format(Locale.US, "%.6f", lon)
+                scope.launch {
+                    LocationStore.saveLastLocation(lat, lon)
+                }
                 fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
                     if (info != null) {
                         placeInfo = info
@@ -102,6 +114,13 @@ fun LocationScreen(isDarkMode: Boolean) {
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
+        // Restore last searched coordinate from persistent storage
+        LocationStore.init(context)
+        val saved = LocationStore.loadLastLocation()
+        if (saved != null) {
+            latInput = String.format(Locale.US, "%.6f", saved.first)
+            lonInput = String.format(Locale.US, "%.6f", saved.second)
+        }
     }
 
     Column(
@@ -139,6 +158,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     location = LocationCoordinates(lat, lon)
                                     latInput = String.format(Locale.US, "%.6f", lat)
                                     lonInput = String.format(Locale.US, "%.6f", lon)
+                                    scope.launch {
+                                        LocationStore.saveLastLocation(lat, lon)
+                                    }
                                     fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
                                         if (info != null) {
                                             placeInfo = info
@@ -220,6 +242,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
                                             require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
                                             location = LocationCoordinates(lat, lon)
+                                            scope.launch {
+                                                LocationStore.saveLastLocation(lat, lon)
+                                            }
                                             fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
                                                 if (info != null) {
                                                     placeInfo = info
@@ -544,6 +569,18 @@ private fun fetchPlaceInfo(
     }
 }
 
+/** Returns a category icon for common OSM POI amenity/shop/tourism values. */
+private fun poiIconFor(category: String): androidx.compose.ui.graphics.vector.ImageVector = when (category.lowercase()) {
+    "restaurant", "fast_food", "cafe", "bar", "pub" -> Icons.Filled.Restaurant
+    "hospital", "clinic", "doctors", "pharmacy" -> Icons.Filled.LocalHospital
+    "parking" -> Icons.Filled.LocalParking
+    "fuel", "gas" -> Icons.Filled.LocalGasStation
+    "atm", "bank" -> Icons.Filled.Atm
+    "school", "university", "college" -> Icons.Filled.School
+    "shop", "supermarket", "convenience" -> Icons.Filled.ShoppingBag
+    else -> Icons.Filled.Place
+}
+
 @Composable
 private fun ProviderCard(provider: GeoHackProviderLinks, context: Context) {
     Card(
@@ -605,11 +642,24 @@ private fun PoiRow(
             .clickable(onClick = onPoiClick),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = poi.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = poiIconFor(poi.category),
+                    contentDescription = "Category ${poi.category}",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = poi.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.weight(1f))
+            }
             Text(
                 text = "${poi.category}  •  ${poi.distanceMeters.toInt()}m",
                 style = MaterialTheme.typography.bodySmall,
