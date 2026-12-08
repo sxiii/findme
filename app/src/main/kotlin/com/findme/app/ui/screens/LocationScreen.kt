@@ -410,7 +410,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             isGeoHackLoading = false
                                         }
                                     }
-                                ,
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !isGeoHackLoading
                             ) {
