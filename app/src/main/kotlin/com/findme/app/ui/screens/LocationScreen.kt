@@ -597,11 +597,11 @@ private fun PoiRow(
 ) {
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onPoiClick() },
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-        clickable = { onPoiClick() },
-        role = androidx.compose.ui.role.Role.Button
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -625,7 +625,7 @@ private fun PoiRow(
                 modifier = Modifier.size(32.dp)
             ) {
                 Icon(
-                    imageVector = ContentCopy,
+                    ContentCopy,
                     contentDescription = "Copy coordinates",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
@@ -636,7 +636,7 @@ private fun PoiRow(
                 modifier = Modifier.size(32.dp)
             ) {
                 Icon(
-                    imageVector = Share,
+                    Share,
                     contentDescription = "Share ${poi.name}",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
