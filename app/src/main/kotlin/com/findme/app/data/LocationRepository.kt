@@ -89,5 +89,6 @@ class LocationRepository {
             } catch (e: Exception) {
                 Result.failure(e)
             }
-        
+        }
+
 }
