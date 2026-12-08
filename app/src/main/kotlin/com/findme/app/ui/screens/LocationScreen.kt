@@ -1,6 +1,8 @@
 package com.findme.app.ui.screens
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,7 +14,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,14 +39,12 @@ import com.google.android.gms.location.LocationServices
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import android.content.ClipboardManager
-import android.content.ClipData
-import android.content.Context
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationScreen(isDarkMode: Boolean) {
     val context = LocalContext.current
+    val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val scope = rememberCoroutineScope()
     val repository = remember { LocationRepository() }
 
@@ -305,29 +307,42 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     nearbyPois.take(15).forEach { poi ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    poi.name,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        PoiRow(
+                                            poi = poi,
+                                            context = context,
+                                            onPoiClick = {
+                                                runCatching {
+                                                    val gmmIntentUri = Uri.parse("geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})")
+                                                    val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
+                                                        setPackage("com.google.android.apps.maps")
+                                                    }
+                                                    context.startActivity(mapIntent)
+                                                }.onFailure {
+                                                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"))
+                                                    context.startActivity(browserIntent)
+                                                }
+                                            },
+                                            onCopyCoordinates = {
+                                                val clip = ClipData.newPlainText(
+                                                    "Coordinates ${poi.name}",
+                                                    "${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}"
                                                 )
-                                                Text(
-                                                    poi.category,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.outline
-                                                )
+                                                clipboardManager.setPrimaryClip(clip)
+                                            },
+                                            onSharePoi = {
+                                                val shareText = buildString {
+                                                    appendLine(poi.name)
+                                                    appendLine(poi.category)
+                                                    appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
+                                                    appendLine("${poi.distanceMeters.toInt()}m away")
+                                                }
+                                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                                }
+                                                context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
                                             }
-                                            Text(
-                                                "${poi.distanceMeters.toInt()}m",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                                        )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     }
                                 }
@@ -395,7 +410,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             isGeoHackLoading = false
                                         }
                                     }
-                                },
+                                ,
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !isGeoHackLoading
                             ) {
@@ -567,6 +582,65 @@ private fun ProviderCard(provider: GeoHackProviderLinks, context: Context) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoiRow(
+    poi: NearbyPoi,
+    context: Context,
+    onPoiClick: () -> Unit,
+    onCopyCoordinates: () -> Unit,
+    onSharePoi: () -> Unit
+) {
+    val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        clickable = { onPoiClick() },
+        role = androidx.compose.ui.role.Role.Button
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = poi.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${poi.category}  •  ${poi.distanceMeters.toInt()}m",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+        }
+        Row(
+            modifier = Modifier.wrapContentSize(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onCopyCoordinates,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = ContentCopy,
+                    contentDescription = "Copy coordinates",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(
+                onClick = onSharePoi,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Share,
+                    contentDescription = "Share ${poi.name}",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

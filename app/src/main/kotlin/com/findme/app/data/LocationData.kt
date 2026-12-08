@@ -2,6 +2,7 @@ package com.findme.app.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
 @Serializable
 data class LocationCoordinates(
@@ -56,5 +57,83 @@ data class OverpassElement(
 data class NearbyPoi(
     val name: String,
     val category: String,
+    val latitude: Double,
+    val longitude: Double,
     val distanceMeters: Double = 0.0
 )
+
+fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371000.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2)
+    val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    return r * c
+}
+
+/** Equirectangular (plate carrée) great-circle approximation distance in meters. */
+fun equirectangularMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371000.0
+    val x = Math.toRadians(lon2 - lon1) * Math.cos(Math.toRadians((lat1 + lat2) / 2.0))
+    val y = Math.toRadians(lat2 - lat1)
+    return Math.sqrt(x * x + y * y) * r
+}
+
+/** Initial bearing (great-circle) from point 1 to point 2, in degrees 0..360. */
+fun bearingDegrees(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val lat1Rad = Math.toRadians(lat1)
+    val lat2Rad = Math.toRadians(lat2)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val y = Math.sin(dLon) * Math.cos(lat2Rad)
+    val x = Math.cos(lat1Rad) * Math.sin(lat2Rad) - Math.sin(lat1Rad) * Math.cos(lat2Rad) * Math.cos(dLon)
+    var brng = Math.toDegrees(Math.atan2(y, x))
+    return (brng + 360.0) % 360.0
+}
+
+/** Compass point (16-wind) for a bearing in degrees. */
+fun compassDirection(degrees: Double): String {
+    val dirs = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+    val idx = ((((degrees % 360.0) + 360.0) % 360.0) / 22.5 + 0.5).toInt() % 16
+    return dirs[idx]
+}
+
+/** Degrees-minutes-seconds string for a single coordinate. */
+fun dms(coordinate: Double, isLatitude: Boolean): String {
+    val abs = kotlin.math.abs(coordinate)
+    val degrees = abs.toInt()
+    val minutesRaw = (abs - degrees) * 60.0
+    val minutes = minutesRaw.toInt()
+    val seconds = (minutesRaw - minutes) * 60.0
+    val hemisphere = when {
+        isLatitude -> if (coordinate < 0) "S" else "N"
+        else -> if (coordinate < 0) "W" else "E"
+    }
+    return String.format(Locale.US, "%d° %d' %.0f\" %s", degrees, minutes, seconds, hemisphere)
+}
+
+enum class CoordinateFormat { DECIMAL, DMS }
+
+/** Format a lat/lon pair as decimal or DMS string. */
+fun formatCoordinate(latitude: Double, longitude: Double, format: CoordinateFormat): String =
+    when (format) {
+        CoordinateFormat.DECIMAL -> String.format(Locale.US, "%.6f, %.6f", latitude, longitude)
+        CoordinateFormat.DMS -> "${dms(latitude, true)}, ${dms(longitude, false)}"
+    }
+
+enum class DistanceUnit { METRIC, IMPERIAL }
+
+/** Format a distance in meters, optionally localized. */
+fun formatDistance(meters: Double, unit: DistanceUnit, locale: java.util.Locale?): String {
+    val l = locale ?: java.util.Locale.US
+    return when (unit) {
+        DistanceUnit.METRIC -> if (meters >= 1000.0) String.format(l, "%.2f km", meters / 1000.0)
+                              else String.format(l, "%.0f m", meters)
+        DistanceUnit.IMPERIAL -> {
+            val feet = meters * 3.28084
+            if (feet >= 5280.0) String.format(l, "%.2f mi", feet / 5280.0)
+            else String.format(l, "%.0f ft", feet)
+        }
+    }
+}

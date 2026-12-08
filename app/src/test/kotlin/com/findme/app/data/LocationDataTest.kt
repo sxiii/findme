@@ -1,0 +1,122 @@
+package com.findme.app.data
+
+import org.junit.Test
+import org.junit.Assert.*
+import com.findme.app.data.CoordinateFormat
+import com.findme.app.data.DistanceUnit
+import com.findme.app.data.compassDirection
+import com.findme.app.data.dms
+import com.findme.app.data.equirectangularMeters
+import com.findme.app.data.formatCoordinate
+import com.findme.app.data.formatDistance
+import com.findme.app.data.haversineMeters
+
+class LocationDataTest {
+
+    @Test
+    fun geoHackPageUrl_knownCoordinates_producesExpectedShape() {
+        val url = GeoHackPageExtractor.pageUrl(40.7128, -74.0060)
+        assertTrue(url.startsWith("https://geohack.toolforge.org/geohack.php?params="))
+        assertTrue(url.contains("40.712800_N"))
+        assertTrue(url.contains("74.006000_W"))
+    }
+
+    @Test
+    fun geoHackPageUrl_southernWesternHemisphere_usesCorrectMarkers() {
+        val url = GeoHackPageExtractor.pageUrl(-33.8688, 151.2093) // Sydney
+        assertTrue(url.contains("33.868800_S"))
+        assertTrue(url.contains("151.209300_E"))
+    }
+
+    @Test
+    fun geoHackPageUrl_outOfRangeLatitude_throws() {
+        assertFailsWith<IllegalArgumentException> {
+            GeoHackPageExtractor.pageUrl(91.0, 0.0)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GeoHackPageExtractor.pageUrl(-91.0, 0.0)
+        }
+    }
+
+    @Test
+    fun geoHackPageUrl_outOfRangeLongitude_throws() {
+        assertFailsWith<IllegalArgumentException> {
+            GeoHackPageExtractor.pageUrl(0.0, 181.0)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GeoHackPageExtractor.pageUrl(0.0, -181.0)
+        }
+    }
+
+    @Test
+    fun haversineMeters_knownDistance_nycLondon() {
+        val dist = haversineMeters(40.7128, -74.0060, 51.5074, -0.1278)
+        assertTrue("Expected ~5570 km, got ${dist / 1000.0} km", dist > 5500000.0 && dist < 5650000.0)
+    }
+
+    @Test
+    fun haversineMeters_symmetry() {
+        val a = haversineMeters(40.7128, -74.0060, 51.5074, -0.1278)
+        val b = haversineMeters(51.5074, -0.1278, 40.7128, -74.0060)
+        assertEquals(a, b, 1.0)
+    }
+
+    @Test
+    fun haversineMeters_zeroDistance() {
+        val dist = haversineMeters(40.7128, -74.0060, 40.7128, -74.0060)
+        assertEquals(0.0, dist, 1e-6)
+    }
+
+    @Test
+    fun equirectangularMeters_zeroDistance() {
+        val dist = equirectangularMeters(40.7128, -74.0060, 40.7128, -74.0060)
+        assertEquals(0.0, dist, 1e-6)
+    }
+
+    @Test
+    fun formatCoordinate_decimalAndDms() {
+        val dec = formatCoordinate(40.7128, -74.0060, CoordinateFormat.DECIMAL)
+        assertEquals("40.712800, -74.006000", dec)
+
+        val dms = formatCoordinate(40.7128, -74.0060, CoordinateFormat.DMS)
+        assertTrue(dms.contains("40°"))
+        assertTrue(dms.contains("N"))
+    }
+
+    @Test
+    fun dms_knownValues() {
+        val latN = dms(40.7128, true)
+        assertTrue(latN.contains("N"))
+        val latS = dms(-33.8688, true)
+        assertTrue(latS.contains("S"))
+        val lonW = dms(-74.0060, false)
+        assertTrue(lonW.contains("W"))
+        val lonE = dms(2.2945, false)
+        assertTrue(lonE.contains("E"))
+    }
+
+    @Test
+    fun bearingDegrees_knownValues() {
+        // NYC to London is roughly NE
+        val bearing = bearingDegrees(40.7128, -74.0060, 51.5074, -0.1278)
+        assertTrue("Expected NE-ish bearing, got $bearing", bearing >= 0.0 && bearing <= 90.0)
+    }
+
+    @Test
+    fun compassDirection_16points() {
+        assertEquals("N", compassDirection(0.0))
+        assertEquals("NNE", compassDirection(22.5))
+        assertEquals("NE", compassDirection(45.0))
+        assertEquals("E", compassDirection(90.0))
+        assertEquals("S", compassDirection(180.0))
+        assertEquals("W", compassDirection(270.0))
+    }
+
+    @Test
+    fun formatDistance_metricAndImperial() {
+        val metric = formatDistance(1500.0, DistanceUnit.METRIC, null)
+        assertTrue(metric.contains("km"))
+        val imperial = formatDistance(1500.0, DistanceUnit.IMPERIAL, null)
+        assertTrue(imperial.contains("ft"))
+    }
+}

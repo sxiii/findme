@@ -81,24 +81,13 @@ class LocationRepository {
                 val pois = overpassResult.elements.mapNotNull { elem ->
                     val name = elem.tags["name"] ?: return@mapNotNull null
                     val category = elem.tags["amenity"] ?: elem.tags["shop"] ?: elem.tags["tourism"] ?: elem.tags["leisure"] ?: "poi"
-                    val dist = calculateDistanceMeters(latitude, longitude, elem.lat, elem.lon)
-                    NearbyPoi(name = name, category = category.replaceFirstChar { it.uppercase() }, distanceMeters = dist)
+                    val dist = haversineMeters(latitude, longitude, elem.lat, elem.lon)
+                    NearbyPoi(name = name, category = category.replaceFirstChar { it.uppercase() }, latitude = elem.lat, longitude = elem.lon, distanceMeters = dist)
                 }.sortedBy { it.distanceMeters }
 
                 Result.success(pois)
             } catch (e: Exception) {
                 Result.failure(e)
             }
-        }
-
-    private fun calculateDistanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val r = 6371000.0
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
-                Math.sin(dLon / 2) * Math.sin(dLon / 2)
-        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-        return r * c
-    }
+        
 }

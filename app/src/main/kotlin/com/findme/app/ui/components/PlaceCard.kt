@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.findme.app.data.PlaceInfo
+import java.util.Locale
 
 @Composable
 fun PlaceCard(placeInfo: PlaceInfo) {
@@ -49,11 +50,11 @@ fun PlaceCard(placeInfo: PlaceInfo) {
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(
                     onClick = {
-                        val context = LocalContext.current
                         val shareText = buildString {
                             appendLine(placeInfo.displayName)
                             appendLine(placeInfo.address)
-                            appendLine(coordsString)
+                            val coordsStr = "${String.format(Locale.US, "%.6f", placeInfo.coordinates.latitude)}, ${String.format(Locale.US, "%.6f", placeInfo.coordinates.longitude)}"
+                            appendLine("Coordinates: $coordsStr")
                         }
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -89,8 +90,7 @@ fun PlaceCard(placeInfo: PlaceInfo) {
                         clipboardManager.setPrimaryClip(clip)
                     }
                 )
-                val coordsString = "${String.format("%.6f", placeInfo.coordinates.latitude)}, " +
-                        "${String.format("%.6f", placeInfo.coordinates.longitude)}"
+                val coordsString = "${String.format("%.6f", placeInfo.coordinates.latitude)}, ${String.format("%.6f", placeInfo.coordinates.longitude)}"
                 InfoRowWithCopy(
                     label = "Coordinates",
                     value = coordsString,
