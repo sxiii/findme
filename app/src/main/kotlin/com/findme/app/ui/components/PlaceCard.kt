@@ -8,21 +8,27 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.findme.app.data.BookmarkedPlace
+import com.findme.app.data.BookmarkStore
 import androidx.compose.ui.unit.dp
 import com.findme.app.data.PlaceInfo
 import java.util.Locale
 
 @Composable
-fun PlaceCard(placeInfo: PlaceInfo) {
+fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val scope = rememberCoroutineScope()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -49,6 +55,32 @@ fun PlaceCard(placeInfo: PlaceInfo) {
                     style = MaterialTheme.typography.titleMedium
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                IconButton(
+                    onClick = {
+                        // Bookmark this place
+                        val bookmark = BookmarkedPlace(
+                            latitude = placeInfo.coordinates.latitude,
+                            longitude = placeInfo.coordinates.longitude,
+                            name = placeInfo.displayName,
+                            category = null
+                        )
+                        // Save asynchronously
+                        scope.launch {
+                            BookmarkStore.saveBookmark(bookmark.latitude, bookmark.longitude, bookmark.name, bookmark.category)
+                            // Optionally show a toast
+                            Toast.makeText(context, "Bookmarked", Toast.LENGTH_SHORT).show()
+                            onBookmarkSaved()
+                        }
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.BookmarkBorder,  // need to import Icons.Filled.BookmarkBorder
+                        contentDescription = "Bookmark place",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(
                     onClick = {
                         val shareText = buildString {

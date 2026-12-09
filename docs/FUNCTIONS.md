@@ -106,6 +106,69 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; malformed URLs are skipped.
 **Side effects:** None.
 
+### GeoHackProviderReliability.reliabilityFor(host: String): String
+**Purpose:** Assign a reliability tag (High/Medium/Low) and source name to a GeoHack provider host.
+**Inputs:** provider host (e.g. "openstreetmap.org").
+**Outputs:** reliability label string.
+**Errors:** None; unknown hosts default to "Low".
+**Side effects:** None.
+
+### BookmarkStore.init(context: Context)
+**Purpose:** Initialize the DataStore-backed bookmark store with the application context.
+**Inputs:** Android context.
+**Outputs:** None.
+**Errors:** Throws IllegalStateException if save/load called before init.
+**Side effects:** Creates `findme_bookmarks` DataStore file.
+
+### BookmarkStore.saveBookmark(latitude: Double, longitude: Double, name: String?, category: String?)
+**Purpose:** Persist a bookmarked place/coordinate with optional name and category.
+**Inputs:** latitude, longitude, optional name, optional category.
+**Outputs:** None.
+**Errors:** None.
+**Side effects:** Writes to `findme_bookmarks` DataStore.
+
+### BookmarkStore.loadBookmarks(): List<BookmarkedPlace>
+**Purpose:** Load all saved bookmarks, newest first.
+**Inputs:** None.
+**Outputs:** List of `BookmarkedPlace` data objects.
+**Errors:** None.
+**Side effects:** Reads from `findme_bookmarks` DataStore.
+
+### BookmarkStore.removeBookmark(latitude: Double, longitude: Double)
+**Purpose:** Remove a bookmark matching the given coordinates.
+**Inputs:** latitude, longitude.
+**Outputs:** Boolean — true if a bookmark was removed.
+**Errors:** None.
+**Side effects:** Rewrites `findme_bookmarks` DataStore without the matching entry.
+
+### LocationRepository.reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo>
+**Purpose:** Reverse-geocode coordinates via Nominatim. Cancellable: if the calling coroutine is cancelled, the OkHttp call is cancelled via `coroutineContext` cancellation callback.
+**Inputs:** latitude, longitude.
+**Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`; cancellation throws `CancellationException` out of the enclosing coroutine.
+**Errors:** HTTP errors mapped via `ErrorMessages.forHttp`; transport errors via `ErrorMessages.forThrowable`.
+**Side effects:** HTTP GET to nominatim.openstreetmap.org. The underlying OkHttp call is cancelled when the coroutine is cancelled.
+
+### LocationRepository.getNearbyPois(latitude: Double, longitude: Double, radiusMeters: Int = 500, limit: Int = 20): Result<List<NearbyPoi>>
+**Purpose:** Fetch nearby named POIs within the given radius via Overpass API. Cancellable like `reverseGeocode`.
+**Inputs:** latitude, longitude, optional radiusMeters (default 500), limit (default 20).
+**Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
+**Errors:** Same mapping as `reverseGeocode`; invalid radius/limit rejected by `require`.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter.
+
+### formatDistance(meters: Double, unit: DistanceUnit): String
+**Purpose:** Format a distance for display honoring the selected unit.
+**Inputs:** distance in meters, `DistanceUnit.METRIC` or `DistanceUnit.IMPERIAL`.
+**Outputs:** e.g. "1.25 km" / "250 m", or "0.78 mi" / "820 ft".
+**Errors:** None.
+**Side effects:** None.
+
+### DistanceUnitToggle(selected: DistanceUnit, onSelect: (DistanceUnit) -> Unit)
+**Purpose:** Segmented toggle for Metric/Imperial distance units on the Location tab.
+**Inputs:** current selection and callback.
+**Outputs:** Compose UI.
+**Errors:** None.
+**Side effects:** Changes the distance unit used by `PoiRow` and share text.
+
 ## Data Classes
 
 | Class | Fields |

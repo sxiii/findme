@@ -32,7 +32,11 @@ data class AddressInfo(
     val country: String? = null,
     @SerialName("country_code")
     val countryCode: String? = null
-)
+) {
+    /** Optional house number; present when Nominatim returns addressdetails=1. */
+    @SerialName("house_number")
+    val houseNumber: String? = null
+}
 
 data class PlaceInfo(
     val coordinates: LocationCoordinates,
@@ -47,10 +51,17 @@ data class OverpassResponse(
 )
 
 @Serializable
+data class OverpassCenter(
+    val lat: Double = 0.0,
+    val lon: Double = 0.0
+)
+
+@Serializable
 data class OverpassElement(
     val id: Long,
-    val lat: Double,
-    val lon: Double,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val center: OverpassCenter? = null,
     val tags: Map<String, String> = emptyMap()
 )
 
