@@ -22,10 +22,13 @@ class LocationRepository {
 
                 val response = client.newCall(request).execute()
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                    return@withContext Result.failure(
+                        Exception(ErrorMessages.forHttp(response.code, "OpenStreetMap"))
+                    )
                 }
 
-                val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
+                val body = response.body?.string()
+                    ?: return@withContext Result.failure(Exception("OpenStreetMap returned an empty response. Try again."))
                 val result = json.decodeFromString(ReverseGeocodeResult.serializer(), body)
 
                 val address = buildAddressString(result.address)
@@ -38,7 +41,7 @@ class LocationRepository {
 
                 Result.success(placeInfo)
             } catch (e: Exception) {
-                Result.failure(e)
+                Result.failure(Exception(ErrorMessages.forThrowable(e)))
             }
         }
 
@@ -72,10 +75,13 @@ class LocationRepository {
 
                 val response = client.newCall(request).execute()
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                    return@withContext Result.failure(
+                        Exception(ErrorMessages.forHttp(response.code, "Overpass"))
+                    )
                 }
 
-                val responseBody = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
+                val responseBody = response.body?.string()
+                    ?: return@withContext Result.failure(Exception("Overpass returned an empty response. Try again."))
                 val overpassResult = json.decodeFromString(OverpassResponse.serializer(), responseBody)
 
                 val pois = overpassResult.elements.mapNotNull { elem ->
@@ -87,8 +93,7 @@ class LocationRepository {
 
                 Result.success(pois)
             } catch (e: Exception) {
-                Result.failure(e)
+                Result.failure(Exception(ErrorMessages.forThrowable(e)))
             }
         }
-
 }

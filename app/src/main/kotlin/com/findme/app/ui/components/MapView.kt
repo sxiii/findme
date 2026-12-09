@@ -10,6 +10,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+
+enum class MapStyle(val label: String) {
+    STANDARD("Standard"),
+    DARK("Dark"),
+    TOPO("Topo")
+}
 
 @Composable
 fun MapView(
@@ -28,6 +35,7 @@ fun MapView(
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
 
     Box(modifier = modifier) {
         AndroidView(
@@ -44,10 +52,10 @@ fun MapView(
                             super.onReceivedError(view, request, error)
                             val url = request?.url?.toString().orEmpty()
                             if (url.contains("favicon.ico")) return
-                            if (request?.isForMainFrame == true) {
-                                errorMessage = "MainFrame Error: ${error?.description} (${error?.errorCode})"
+                            errorMessage = if (request?.isForMainFrame == true) {
+                                "Map failed to load: ${error?.description ?: "unknown error"}"
                             } else {
-                                errorMessage = "Resource Error: $url -> ${error?.description}"
+                                "A map resource could not be loaded."
                             }
                         }
 
@@ -57,21 +65,17 @@ fun MapView(
                             errorResponse: android.webkit.WebResourceResponse?
                         ) {
                             super.onReceivedHttpError(view, request, errorResponse)
-                            val url = request?.url?.toString() ?: ""
                             val status = errorResponse?.statusCode ?: 0
                             if (status >= 400) {
-                                errorMessage = "HTTP $status loading $url"
+                                errorMessage = "Map tiles returned HTTP $status. Check your connection."
                             }
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                             consoleMessage?.let {
-                                val msg = it.message()
-                                val line = it.lineNumber()
-                                val level = it.messageLevel()
-                                if (level == ConsoleMessage.MessageLevel.ERROR || msg.contains("Error", true) || msg.contains("JS_ERR", true)) {
-                                    errorMessage = "JS Error [L$line]: $msg"
+                                if (it.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                    errorMessage = "Map rendering warning. Try another map style."
                                 }
                             }
                             return super.onConsoleMessage(consoleMessage)
@@ -80,18 +84,21 @@ fun MapView(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    
-                    val htmlContent = generateMapHtml(latitude, longitude, isDarkMode)
+
+                    val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
+                    tag = htmlContent
                     loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
             },
             update = { webView ->
-                val htmlContent = generateMapHtml(latitude, longitude, isDarkMode)
-                webView.loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
+                val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
+                if (webView.tag != htmlContent) {
+                    webView.tag = htmlContent
+                    webView.loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
+                }
             }
         )
 
-        // Debug error banner if any
         errorMessage?.let { err ->
             Surface(
                 modifier = Modifier
@@ -110,7 +117,25 @@ fun MapView(
             }
         }
 
-        // Small compact button to open in external maps app
+        FilledTonalButton(
+            onClick = {
+                mapStyle = when (mapStyle) {
+                    MapStyle.STANDARD -> MapStyle.DARK
+                    MapStyle.DARK -> MapStyle.TOPO
+                    MapStyle.TOPO -> MapStyle.STANDARD
+                }
+                errorMessage = null
+            },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(mapStyle.label, style = MaterialTheme.typography.labelSmall)
+        }
+
         SmallFloatingActionButton(
             onClick = {
                 val gmmIntentUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(Location)")
@@ -120,7 +145,10 @@ fun MapView(
                 try {
                     context.startActivity(mapIntent)
                 } catch (e: Exception) {
-                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/?mlat=$latitude&mlon=$longitude#map=16/$latitude/$longitude"))
+                    val browserIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://www.openstreetmap.org/?mlat=$latitude&mlon=$longitude#map=16/$latitude/$longitude")
+                    )
                     context.startActivity(browserIntent)
                 }
             },
@@ -138,8 +166,29 @@ fun MapView(
     }
 }
 
-private fun generateMapHtml(latitude: Double, longitude: Double, isDarkMode: Boolean): String {
+private fun generateMapHtml(
+    latitude: Double,
+    longitude: Double,
+    isDarkMode: Boolean,
+    style: MapStyle
+): String {
     val bgColor = "#121212"
+    val darkTiles = style == MapStyle.DARK || (style == MapStyle.STANDARD && isDarkMode)
+    val tileFilter = if (darkTiles) {
+        "filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);"
+    } else {
+        ""
+    }
+    val tileUrl = when (style) {
+        MapStyle.TOPO -> "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+        else -> "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+    }
+    val attribution = if (style == MapStyle.TOPO) {
+        "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap"
+    } else {
+        "&copy; OpenStreetMap contributors"
+    }
+    val maxZoom = if (style == MapStyle.TOPO) 17 else 19
 
     return """
         <!DOCTYPE html>
@@ -169,7 +218,7 @@ private fun generateMapHtml(latitude: Double, longitude: Double, isDarkMode: Boo
                     height: 300px;
                 }
                 .leaflet-tile-pane {
-                    filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+                    $tileFilter
                 }
                 .leaflet-bar a {
                     background-color: #242424 !important;
@@ -202,14 +251,10 @@ private fun generateMapHtml(latitude: Double, longitude: Double, isDarkMode: Boo
                 };
                 try {
                     var map = L.map('map').setView([$latitude, $longitude], 15);
-                    
-                    var tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                        attribution: '&copy; OpenStreetMap contributors',
-                        maxZoom: 19
-                    });
 
-                    tileLayer.on('tileload', function() {
-                        console.log("Tile loaded successfully");
+                    var tileLayer = L.tileLayer('$tileUrl', {
+                        attribution: '$attribution',
+                        maxZoom: $maxZoom
                     });
 
                     tileLayer.on('tileerror', function(e) {
@@ -217,7 +262,6 @@ private fun generateMapHtml(latitude: Double, longitude: Double, isDarkMode: Boo
                     });
 
                     tileLayer.addTo(map);
-                    
                     L.marker([$latitude, $longitude]).addTo(map).bindPopup('Location: $latitude, $longitude');
 
                     setTimeout(function() {
