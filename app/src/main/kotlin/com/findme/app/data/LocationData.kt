@@ -3,6 +3,7 @@ package com.findme.app.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Serializable
 data class LocationCoordinates(

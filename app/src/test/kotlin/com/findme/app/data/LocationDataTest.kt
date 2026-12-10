@@ -99,24 +99,24 @@ class LocationDataTest {
     fun dms_roundsSecondsBeforeSplitting_noSixtySeconds() {
         // 40.999999 -> degrees=40, minutes=59, seconds should round to ~59 not roll to 60
         val out = dms(40.999999, true)
-        assertFalse(out.contains("60\""), "Seconds must not render as 60: $out")
-        assertFalse(out.contains("60'"), "Minutes must not render as 60: $out")
+        assertFalse("Seconds must not render as 60: $out", out.contains("60\""))
+        assertFalse("Minutes must not render as 60: $out", out.contains("60'"))
     }
 
     @Test
     fun dms_minuteCarry() {
         // 40.998333 -> approx 40° 59' 54" N, seconds round up to carry into minutes
         val out = dms(40.998333, true)
-        assertTrue(out.contains("40°") && out.contains("N"), "Unexpected: $out")
-        assertFalse(out.contains("60\""), "Seconds must not render as 60: $out")
+        assertTrue("Unexpected: $out", out.contains("40°") && out.contains("N"))
+        assertFalse("Seconds must not render as 60: $out", out.contains("60\""))
     }
 
     @Test
     fun dms_degreeCarry() {
         // 89.9999 -> seconds/minutes carry into degrees; degrees must stay <= 89
         val out = dms(89.9999, true)
-        assertTrue(out.startsWith("89") || out.startsWith("90"), "Degree carry boundary: $out")
-        assertFalse(out.contains("60\""), "Seconds must not render as 60: $out")
+        assertTrue("Degree carry boundary: $out", out.startsWith("89") || out.startsWith("90"))
+        assertFalse("Seconds must not render as 60: $out", out.contains("60\""))
     }
 
     @Test

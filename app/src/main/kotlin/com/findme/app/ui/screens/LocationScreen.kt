@@ -175,8 +175,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     Button(
                         onClick = {
-                            isLoading = true
-                            error = null
+                            isPlaceLoading = true
+                            isNearbyLoading = true
+                            placeError = null
+                            nearbyError = null
                             if (permissionGranted) {
                                 requestLocationUpdate(context, scope) { lat, lon ->
                                     location = LocationCoordinates(lat, lon)
@@ -216,11 +218,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                        enabled = !isLoading
+                        enabled = !isPlaceLoading && !isNearbyLoading
                     ) {
                         Icon(Icons.Filled.MyLocation, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isLoading) "Locating..." else "Get GPS Location")
+                        Text(if (isPlaceLoading || isNearbyLoading) "Locating..." else "Get GPS Location")
                     }
 
                     // Manual Coordinate Search Card
@@ -381,24 +383,70 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 .requiredHeight(300.dp)
                         )
 
-                        if (nearbyPois.isNotEmpty()) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        val nearbyCategories = listOf(
+                            "all" to "All",
+                            "food" to "Food",
+                            "transit" to "Transit",
+                            "pharmacy" to "Pharmacy",
+                            "grocery" to "Grocery"
+                        )
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Text(
+                                    "Nearby Objects & POIs (OpenStreetMap)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                DistanceUnitToggle(
+                                    selected = distanceUnit,
+                                    onSelect = { distanceUnit = it }
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    nearbyCategories.forEach { (value, label) ->
+                                        FilterChip(
+                                            selected = nearbyCategory == value,
+                                            onClick = {
+                                                nearbyCategory = value
+                                                val current = location
+                                                if (current != null) {
+                                                    scope.launch {
+                                                        isNearbyLoading = true
+                                                        nearbyError = null
+                                                        repository.getNearbyPois(
+                                                            current.latitude,
+                                                            current.longitude,
+                                                            radiusMeters = nearbyRadius,
+                                                            category = nearbyCategory
+                                                        ).onSuccess { pois ->
+                                                            nearbyPois = pois
+                                                        }.onFailure { err ->
+                                                            nearbyError = err.message ?: "Failed to load nearby places"
+                                                        }
+                                                        isNearbyLoading = false
+                                                    }
+                                                }
+                                            },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                if (nearbyPois.isEmpty() && !isNearbyLoading) {
                                     Text(
-                                        "Nearby Objects & POIs (OpenStreetMap)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = "No nearby POIs found for this radius and category.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.outline
                                     )
-                                    DistanceUnitToggle(
-                                        selected = distanceUnit,
-                                        onSelect = { distanceUnit = it }
-                                    )
+                                } else {
                                     nearbyPois.take(15).forEach { poi ->
                                         PoiRow(
                                             poi = poi,
@@ -450,6 +498,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                             }
                         }
+
                     }
                 }
             }
