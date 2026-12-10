@@ -83,7 +83,7 @@ fun MapView(
                     }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
                     val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
                     tag = htmlContent
@@ -138,18 +138,17 @@ fun MapView(
 
         SmallFloatingActionButton(
             onClick = {
-                val gmmIntentUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(Location)")
-                val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
-                    setPackage("com.google.android.apps.maps")
-                }
-                try {
-                    context.startActivity(mapIntent)
-                } catch (e: Exception) {
-                    val browserIntent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://www.openstreetmap.org/?mlat=$latitude&mlon=$longitude#map=16/$latitude/$longitude")
-                    )
-                    context.startActivity(browserIntent)
+                val mapUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(Location)")
+                val mapIntent = Intent(Intent.ACTION_VIEW, mapUri)
+                val canStartMapIntent = mapIntent.resolveActivity(context.packageManager) != null
+                if (canStartMapIntent) {
+                    try {
+                        context.startActivity(mapIntent)
+                    } catch (e: Exception) {
+                        openInBrowser(context, latitude, longitude)
+                    }
+                } else {
+                    openInBrowser(context, latitude, longitude)
                 }
             },
             modifier = Modifier

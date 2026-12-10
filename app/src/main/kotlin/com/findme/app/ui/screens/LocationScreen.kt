@@ -62,6 +62,7 @@ import com.findme.app.ui.components.PlaceCard
 import com.google.android.gms.location.LocationServices
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,6 +81,8 @@ fun LocationScreen(isDarkMode: Boolean) {
     var placeError by remember { mutableStateOf<String?>(null) }
     var nearbyError by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember { mutableStateOf(false) }
+    /** Tracks the in-flight search job so successive searches cancel the previous one. */
+    var searchJob by remember { mutableStateOf<Job?>(null) }
 
     var latInput by remember { mutableStateOf("40.7128") }
     var lonInput by remember { mutableStateOf("-74.0060") }
@@ -139,9 +142,38 @@ fun LocationScreen(isDarkMode: Boolean) {
         // Restore last searched coordinate from persistent storage
         LocationStore.init(context)
         val saved = LocationStore.loadLastLocation()
-        if (saved != null) {
-            latInput = String.format(Locale.US, "%.6f", saved.first)
-            lonInput = String.format(Locale.US, "%.6f", saved.second)
+        if (saved != null && placeInfo == null) {
+            val lat = saved.first
+            val lon = saved.second
+            latInput = String.format(Locale.US, "%.6f", lat)
+            lonInput = String.format(Locale.US, "%.6f", lon)
+            scope.launch {
+                searchJob = scope.launch {
+                    location = LocationCoordinates(lat, lon)
+                    scope.launch {
+                        LocationStore.saveLastLocation(lat, lon)
+                    }
+                    fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+                        if (info != null) {
+                            placeInfo = info
+                            placeError = null
+                        } else {
+                            placeError = err
+                        }
+                        isPlaceLoading = false
+                    }
+                    repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
+                        nearbyPois = pois
+                        nearbyError = null
+                    }.onFailure { err ->
+                        nearbyError = err.message ?: "Failed to load nearby places"
+                    }
+                    isNearbyLoading = false
+                    runCatching {
+                        geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+                    }
+                }
+            }
         }
         BookmarkStore.init(context)
         // initial load
@@ -176,38 +208,44 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     Button(
                         onClick = {
+                            searchJob?.cancel()
                             isPlaceLoading = true
                             isNearbyLoading = true
                             placeError = null
                             nearbyError = null
                             if (permissionGranted) {
-                                requestLocationUpdate(context, scope) { lat, lon ->
-                                    location = LocationCoordinates(lat, lon)
-                                    latInput = String.format(Locale.US, "%.6f", lat)
-                                    lonInput = String.format(Locale.US, "%.6f", lon)
-                                    scope.launch {
-                                        LocationStore.saveLastLocation(lat, lon)
-                                    }
-                                    fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                                        if (info != null) {
-                                            placeInfo = info
-                                            placeError = null
-                                        } else {
-                                            placeError = err
+                                searchJob = scope.launch {
+                                    requestLocationUpdate(context, scope) { lat, lon ->
+                                        location = LocationCoordinates(lat, lon)
+                                        latInput = String.format(Locale.US, "%.6f", lat)
+                                        lonInput = String.format(Locale.US, "%.6f", lon)
+                                        scope.launch {
+                                            LocationStore.saveLastLocation(lat, lon)
                                         }
-                                        isPlaceLoading = false
-                                    }
-                                    scope.launch {
-                                        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-                                            nearbyPois = pois
-                                            nearbyError = null
-                                        }.onFailure { err ->
-                                            nearbyError = err.message ?: "Failed to load nearby places"
+                                        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+                                            if (info != null) {
+                                                placeInfo = info
+                                                placeError = null
+                                            } else {
+                                                placeError = err
+                                            }
+                                            isPlaceLoading = false
                                         }
-                                        isNearbyLoading = false
+                                        scope.launch {
+                                            repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
+                                                nearbyPois = pois
+                                                nearbyError = null
+                                            }.onFailure { err ->
+                                                nearbyError = err.message ?: "Failed to load nearby places"
+                                            }
+                                            isNearbyLoading = false
+                                        }
                                     }
                                 }
                             } else {
+                                // Permission not granted: don't leave the screen stuck in loading.
+                                isPlaceLoading = false
+                                isNearbyLoading = false
                                 locationPermissionLauncher.launch(
                                     arrayOf(
                                         Manifest.permission.ACCESS_FINE_LOCATION,
@@ -261,7 +299,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                             Button(
                                 onClick = {
+                                    searchJob?.cancel()
                                     scope.launch {
+                                        searchJob = scope.launch {
                                         isPlaceLoading = true
                                         isNearbyLoading = true
                                         placeError = null
@@ -418,10 +458,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         FilterChip(
                                             selected = nearbyRadius == radius,
                                             onClick = {
+                                                searchJob?.cancel()
                                                 nearbyRadius = radius
                                                 val current = location
                                                 if (current != null) {
-                                                    scope.launch {
+                                                    searchJob = scope.launch {
                                                         isNearbyLoading = true
                                                         nearbyError = null
                                                         repository.getNearbyPois(
@@ -451,10 +492,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         FilterChip(
                                             selected = nearbyCategory == value,
                                             onClick = {
+                                                searchJob?.cancel()
                                                 nearbyCategory = value
                                                 val current = location
                                                 if (current != null) {
-                                                    scope.launch {
+                                                    searchJob = scope.launch {
                                                         isNearbyLoading = true
                                                         nearbyError = null
                                                         repository.getNearbyPois(
@@ -803,10 +845,16 @@ private fun requestLocationUpdate(
                 fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                     if (location != null) {
                         onLocation(location.latitude, location.longitude)
+                    } else {
+                        // No last location known — fall back to a default so the
+                        // screen never stays stuck in a loading state.
+                        onLocation(40.7128, -74.0060) // Fallback to NYC for demo
                     }
                 }.addOnFailureListener {
-                    onLocation(40.7128, -74.0060) // Fallback to NYC for demo
+                    onLocation(40.7128, -74.0060) // Fallback
                 }
+            } else {
+                onLocation(40.7128, -74.0060) // Permission not granted: fallback
             }
         } catch (e: Exception) {
             onLocation(40.7128, -74.0060) // Fallback
