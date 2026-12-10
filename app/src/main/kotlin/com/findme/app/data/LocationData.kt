@@ -32,12 +32,11 @@ data class AddressInfo(
     val postcode: String? = null,
     val country: String? = null,
     @SerialName("country_code")
-    val countryCode: String? = null
-) {
+    val countryCode: String? = null,
     /** Optional house number; present when Nominatim returns addressdetails=1. */
     @SerialName("house_number")
     val houseNumber: String? = null
-}
+)
 
 data class PlaceInfo(
     val coordinates: LocationCoordinates,

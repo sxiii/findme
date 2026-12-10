@@ -22,6 +22,6 @@
 - [x] **Stuck loading fix**: Reset `isLoading` when GPS permission is denied; always invoke the location callback so loading never hangs.
 - [x] **Cancellable searches**: Introduce a single `searchJob` cancelled before every new GPS/manual search and on radius/category chip changes.
 - [x] **Full launch restore**: Restore last location including place details and nearby POIs, not just the input fields.
-- [ ] **POI share respects distance unit**: ensure shared POI text uses the selected metric/imperial unit.
-- [ ] **Manual "Retry" button** on map and network error cards.
-- [ ] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.
+- [x] **POI share respects distance unit**: ensure shared POI text uses the selected metric/imperial unit.
+- [x] **Manual "Retry" button** on map and network error cards.
+- [x] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.

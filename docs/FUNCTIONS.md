@@ -5,12 +5,12 @@ purpose, inputs, outputs, and error behavior.
 
 ## UI Layer — `com.findme.app.ui.components`
 
-### PlaceCard(placeInfo: PlaceInfo)
-**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, and per-row copy buttons.
-**Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName.
+### PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {})
+**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, per-row copy buttons, share button, and bookmark button.
+**Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName; `onBookmarkSaved` callback.
 **Outputs:** Compose UI (no return value).
 **Errors:** None; copy actions are wrapped in `ClipboardManager.setPrimaryClip` which never throws on valid input.
-**Side effects:** Writes to system clipboard on copy button press.
+**Side effects:** Writes to system clipboard on copy button press, saves to `BookmarkStore` on bookmark tap.
 
 ### InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit)
 **Purpose:** Reusable row: label text, value text, trailing copy icon button.

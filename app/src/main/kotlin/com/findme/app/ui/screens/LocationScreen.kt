@@ -105,33 +105,100 @@ fun LocationScreen(isDarkMode: Boolean) {
         permissionGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (permissionGranted) {
-            requestLocationUpdate(context, scope) { lat, lon ->
-                location = LocationCoordinates(lat, lon)
-                latInput = String.format(Locale.US, "%.6f", lat)
-                lonInput = String.format(Locale.US, "%.6f", lon)
-                scope.launch {
-                    LocationStore.saveLastLocation(lat, lon)
-                }
-                fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                    if (info != null) {
-                        placeInfo = info
-                        placeError = null
-                    } else {
-                        placeError = err
+            performSearch(useGPS = true, forceReload = true)
+        }
+    }
+
+    /**
+     * Launches a new search for the given coordinates.
+     * If [useGPS] is true, it will request a GPS location and then perform the search with those coordinates.
+     * Otherwise, if [lat] and [lon] are provided they will be used; if not, the current `location` state is used.
+     * The function ensures the previous `searchJob` is cancelled before starting a new one, and manages the loading/error states.
+     */
+    fun performSearch(
+        useGPS: Boolean = false,
+        lat: Double? = null,
+        lon: Double? = null,
+        forceReload: Boolean = false,
+        onDone: (() -> Unit)? = null
+    ) {
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            if (useGPS) {
+                // Request GPS and then search with those coordinates
+                requestLocationUpdate(context, scope) { glat, glon ->
+                    scope.launch {
+                        location = LocationCoordinates(glat, glon)
+                        latInput = String.format(Locale.US, "%.6f", glat)
+                        lonInput = String.format(Locale.US, "%.6f", glon)
+                        LocationStore.saveLastLocation(glat, glon)
+                        performSearchForCoordinates(glat, glon, forceReload)
                     }
-                    isPlaceLoading = false
                 }
-                scope.launch {
-                    repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-                        nearbyPois = pois
-                        nearbyError = null
-                    }.onFailure { err ->
-                        nearbyError = err.message ?: "Failed to load nearby places"
+            } else {
+                val targetLat = lat ?: location?.latitude
+                val targetLon = lon ?: location?.longitude
+                if (targetLat != null && targetLon != null) {
+                    // Use provided or current location
+                    performSearchForCoordinates(targetLat, targetLon, forceReload)
+                } else {
+                    // If no location available, try to parse manual inputs as fallback
+                    try {
+                        val manualLat = latInput.toDoubleOrNull()
+                        val manualLon = lonInput.toDoubleOrNull()
+                        if (manualLat != null && manualLon != null) {
+                            performSearchForCoordinates(manualLat, manualLon, forceReload)
+                        } else {
+                            // Show error? Should not be called without valid coordinates.
+                        }
+                    } catch (e: Exception) {
+                        placeError = e.message
+                        isPlaceLoading = false
+                        isNearbyLoading = false
                     }
-                    isNearbyLoading = false
                 }
             }
         }
+    }
+
+    /**
+     * Performs the actual place info, nearby POIs, and GeoHack fetch for the given coordinates.
+     * Runs in the caller's coroutine context (should be inside `searchJob`).
+     */
+    suspend fun performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) {
+        // Reset states
+        isPlaceLoading = true
+        isNearbyLoading = true
+        isGeoHackLoading = true
+        placeError = null
+        nearbyError = null
+        geoHackError = null
+
+        // Fetch place info
+        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+            if (info != null) {
+                placeInfo = info
+            } else {
+                placeError = err
+            }
+            isPlaceLoading = false
+        }
+
+        // Fetch nearby POIs
+        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
+            nearbyPois = pois
+        }.onFailure { err ->
+            nearbyError = err.message ?: "Failed to load nearby places"
+        }
+        isNearbyLoading = false
+
+        // Fetch GeoHack providers
+        runCatching {
+            geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+        }.onFailure { err ->
+            geoHackError = err.message ?: "Failed to fetch GeoHack DB"
+        }
+        isGeoHackLoading = false
     }
 
     LaunchedEffect(Unit) {
@@ -147,33 +214,7 @@ fun LocationScreen(isDarkMode: Boolean) {
             val lon = saved.second
             latInput = String.format(Locale.US, "%.6f", lat)
             lonInput = String.format(Locale.US, "%.6f", lon)
-            scope.launch {
-                searchJob = scope.launch {
-                    location = LocationCoordinates(lat, lon)
-                    scope.launch {
-                        LocationStore.saveLastLocation(lat, lon)
-                    }
-                    fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                        if (info != null) {
-                            placeInfo = info
-                            placeError = null
-                        } else {
-                            placeError = err
-                        }
-                        isPlaceLoading = false
-                    }
-                    repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-                        nearbyPois = pois
-                        nearbyError = null
-                    }.onFailure { err ->
-                        nearbyError = err.message ?: "Failed to load nearby places"
-                    }
-                    isNearbyLoading = false
-                    runCatching {
-                        geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
-                    }
-                }
-            }
+            performSearch(lat = lat, lon = lon)
         }
         BookmarkStore.init(context)
         // initial load
@@ -208,51 +249,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     Button(
                         onClick = {
-                            searchJob?.cancel()
-                            isPlaceLoading = true
-                            isNearbyLoading = true
-                            placeError = null
-                            nearbyError = null
-                            if (permissionGranted) {
-                                searchJob = scope.launch {
-                                    requestLocationUpdate(context, scope) { lat, lon ->
-                                        location = LocationCoordinates(lat, lon)
-                                        latInput = String.format(Locale.US, "%.6f", lat)
-                                        lonInput = String.format(Locale.US, "%.6f", lon)
-                                        scope.launch {
-                                            LocationStore.saveLastLocation(lat, lon)
-                                        }
-                                        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                                            if (info != null) {
-                                                placeInfo = info
-                                                placeError = null
-                                            } else {
-                                                placeError = err
-                                            }
-                                            isPlaceLoading = false
-                                        }
-                                        scope.launch {
-                                            repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-                                                nearbyPois = pois
-                                                nearbyError = null
-                                            }.onFailure { err ->
-                                                nearbyError = err.message ?: "Failed to load nearby places"
-                                            }
-                                            isNearbyLoading = false
-                                        }
-                                    }
-                                }
-                            } else {
-                                // Permission not granted: don't leave the screen stuck in loading.
-                                isPlaceLoading = false
-                                isNearbyLoading = false
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }
+                            performSearch(useGPS = true)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -299,47 +296,17 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                             Button(
                                 onClick = {
-                                    searchJob?.cancel()
-                                    scope.launch {
-                                        searchJob = scope.launch {
-                                        isPlaceLoading = true
-                                        isNearbyLoading = true
-                                        placeError = null
+                                    try {
+                                        val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude")
+                                        val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude")
+                                        require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
+                                        require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
+                                        performSearch(lat = lat, lon = lon)
+                                    } catch (e: Exception) {
+                                        placeError = e.message ?: "Invalid coordinates"
                                         nearbyError = null
-                                        try {
-                                            val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude")
-                                            val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude")
-                                            require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
-                                            require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
-                                            location = LocationCoordinates(lat, lon)
-                                            scope.launch {
-                                                LocationStore.saveLastLocation(lat, lon)
-                                            }
-                                            fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                                                if (info != null) {
-                                                    placeInfo = info
-                                                    placeError = null
-                                                } else {
-                                                    placeError = err
-                                                }
-                                                isPlaceLoading = false
-                                            }
-                                            repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-                                                nearbyPois = pois
-                                                nearbyError = null
-                                            }.onFailure { err ->
-                                                nearbyError = err.message ?: "Failed to load nearby places"
-                                            }
-                                            isNearbyLoading = false
-                                            runCatching {
-                                                geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
-                                            }
-                                        } catch (e: Exception) {
-                                            placeError = e.message ?: "Invalid coordinates"
-                                            nearbyError = null
-                                            isPlaceLoading = false
-                                            isNearbyLoading = false
-                                        }
+                                        isPlaceLoading = false
+                                        isNearbyLoading = false
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
@@ -360,53 +327,23 @@ fun LocationScreen(isDarkMode: Boolean) {
                     }
 
                     placeError?.let { err ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    "Place lookup error",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    err,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                        ErrorCard(
+                            title = "Place lookup error",
+                            message = err,
+                            onRetry = {
+                                performSearch(forceReload = true)
                             }
-                        }
+                        )
                     }
 
                     nearbyError?.let { err ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    "Nearby POIs error",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    err,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                        ErrorCard(
+                            title = "Nearby POIs error",
+                            message = err,
+                            onRetry = {
+                                performSearch(forceReload = true)
                             }
-                        }
+                        )
                     }
 
                     placeInfo?.let { info ->
@@ -458,25 +395,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         FilterChip(
                                             selected = nearbyRadius == radius,
                                             onClick = {
-                                                searchJob?.cancel()
                                                 nearbyRadius = radius
                                                 val current = location
                                                 if (current != null) {
-                                                    searchJob = scope.launch {
-                                                        isNearbyLoading = true
-                                                        nearbyError = null
-                                                        repository.getNearbyPois(
-                                                            current.latitude,
-                                                            current.longitude,
-                                                            radiusMeters = nearbyRadius,
-                                                            category = nearbyCategory
-                                                        ).onSuccess { pois ->
-                                                            nearbyPois = pois
-                                                        }.onFailure { err ->
-                                                            nearbyError = err.message ?: "Failed to load nearby places"
-                                                        }
-                                                        isNearbyLoading = false
-                                                    }
+                                                    performSearch(lat = current.latitude, lon = current.longitude)
                                                 }
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
@@ -492,25 +414,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         FilterChip(
                                             selected = nearbyCategory == value,
                                             onClick = {
-                                                searchJob?.cancel()
                                                 nearbyCategory = value
                                                 val current = location
                                                 if (current != null) {
-                                                    searchJob = scope.launch {
-                                                        isNearbyLoading = true
-                                                        nearbyError = null
-                                                        repository.getNearbyPois(
-                                                            current.latitude,
-                                                            current.longitude,
-                                                            radiusMeters = nearbyRadius,
-                                                            category = nearbyCategory
-                                                        ).onSuccess { pois ->
-                                                            nearbyPois = pois
-                                                        }.onFailure { err ->
-                                                            nearbyError = err.message ?: "Failed to load nearby places"
-                                                        }
-                                                        isNearbyLoading = false
-                                                    }
+                                                    performSearch(lat = current.latitude, lon = current.longitude)
                                                 }
                                             },
                                             label = { Text(label) }
@@ -575,7 +482,6 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                             }
                         }
-
                     }
                 }
             }
@@ -824,6 +730,41 @@ fun LocationScreen(isDarkMode: Boolean) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A composable that shows an error card with a retry button.
+ */
+@Composable
+private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Retry")
             }
         }
     }

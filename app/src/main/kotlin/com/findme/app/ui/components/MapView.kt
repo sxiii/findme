@@ -36,6 +36,7 @@ fun MapView(
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
+    var reloadKey by remember { mutableIntStateOf(0) } // used to force reload on retry
 
     Box(modifier = modifier) {
         AndroidView(
@@ -92,11 +93,14 @@ fun MapView(
             },
             update = { webView ->
                 val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
-                if (webView.tag != htmlContent) {
+                // The reloadKey ensures the update block sees a different key, forcing a reload
+                // (we ignore the tag comparison and just reload if key changed)
+                if (webView.tag != htmlContent || reloadKey != 0) {
                     webView.tag = htmlContent
                     webView.loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
-            }
+            },
+            key = reloadKey // Force recomposition when reloadKey changes
         )
 
         errorMessage?.let { err ->
@@ -108,12 +112,26 @@ fun MapView(
                 color = MaterialTheme.colorScheme.errorContainer,
                 shape = MaterialTheme.shapes.small
             ) {
-                Text(
-                    text = err,
+                Row(
                     modifier = Modifier.padding(8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            errorMessage = null
+                            reloadKey++ // triggers reload
+                        }
+                    ) {
+                        Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
             }
         }
 
@@ -273,4 +291,10 @@ private fun generateMapHtml(
         </body>
         </html>
     """.trimIndent()
+}
+
+private fun openInBrowser(context: Context, lat: Double, lon: Double) {
+    val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
+    val browserIntent = Intent(Intent.ACTION_VIEW, uri)
+    context.startActivity(browserIntent)
 }
