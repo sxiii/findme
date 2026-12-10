@@ -106,6 +106,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; malformed URLs are skipped.
 **Side effects:** None.
 
+### dms(coordinate: Double, isLatitude: Boolean): String
+**Purpose:** Format a single coordinate as degrees-minutes-seconds. Seconds are rounded before splitting so the value never rolls over to 60 seconds / 60 minutes.
+**Inputs:** coordinate value, `true` for latitude (N/S), `false` for longitude (E/W).
+**Outputs:** e.g. "40° 42′ 46″ N"
+**Errors:** None.
+**Side effects:** None.
+
 ### GeoHackProviderReliability.reliabilityFor(host: String): String
 **Purpose:** Assign a reliability tag (High/Medium/Low) and source name to a GeoHack provider host.
 **Inputs:** provider host (e.g. "openstreetmap.org").
@@ -148,9 +155,9 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** HTTP errors mapped via `ErrorMessages.forHttp`; transport errors via `ErrorMessages.forThrowable`.
 **Side effects:** HTTP GET to nominatim.openstreetmap.org. The underlying OkHttp call is cancelled when the coroutine is cancelled.
 
-### LocationRepository.getNearbyPois(latitude: Double, longitude: Double, radiusMeters: Int = 500, limit: Int = 20): Result<List<NearbyPoi>>
-**Purpose:** Fetch nearby named POIs within the given radius via Overpass API. Cancellable like `reverseGeocode`.
-**Inputs:** latitude, longitude, optional radiusMeters (default 500), limit (default 20).
+### LocationRepository.getNearbyPois(latitude: Double, longitude: Double, radiusMeters: Int = 500, limit: Int = 20, category: String = "all"): Result<List<NearbyPoi>>
+**Purpose:** Fetch nearby named POIs within the given radius via Overpass API. Cancellable like `reverseGeocode`. Uses a larger candidate limit so results are ranked locally by Haversine distance after fetch; the display limit is applied client-side.
+**Inputs:** latitude, longitude, optional radiusMeters (default 500), limit (default 20), category filter (all/food/transit/pharmacy/grocery).
 **Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
 **Errors:** Same mapping as `reverseGeocode`; invalid radius/limit rejected by `require`.
 **Side effects:** HTTP POST to overpass-api.de/api/interpreter.

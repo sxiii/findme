@@ -110,18 +110,19 @@ fun compassDirection(degrees: Double): String {
     return dirs[idx]
 }
 
-/** Degrees-minutes-seconds string for a single coordinate. */
+/** Degrees-minutes-seconds string for a single coordinate. Seconds are rounded before splitting so the value never rolls over to 60 seconds / 60 minutes (e.g. no "59° 12′ 60″"). */
 fun dms(coordinate: Double, isLatitude: Boolean): String {
     val abs = kotlin.math.abs(coordinate)
-    val degrees = abs.toInt()
-    val minutesRaw = (abs - degrees) * 60.0
-    val minutes = minutesRaw.toInt()
-    val seconds = (minutesRaw - minutes) * 60.0
+    val totalSeconds = (abs * 3600.0).roundToInt()
+    val degrees = totalSeconds / 3600
+    val remainder = totalSeconds % 3600
+    val minutes = remainder / 60
+    val seconds = remainder % 60
     val hemisphere = when {
         isLatitude -> if (coordinate < 0) "S" else "N"
         else -> if (coordinate < 0) "W" else "E"
     }
-    return String.format(Locale.US, "%d° %d' %.0f\" %s", degrees, minutes, seconds, hemisphere)
+    return String.format(Locale.US, "%d° %d' %d\" %s", degrees, minutes, seconds, hemisphere)
 }
 
 enum class CoordinateFormat { DECIMAL, DMS }

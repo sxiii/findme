@@ -71,22 +71,47 @@ class LocationRepository {
             }
         }
 
+    /** Category keywords matched against Overpass amenity/shop/tourism/leisure tags. */
+    private enum class PoiCategory(val keywords: Set<String>) {
+        ALL(emptySet()),
+        FOOD(setOf("restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "bakery", "food_court")),
+        TRANSIT(setOf("bus_station", "train_station", "subway_entrance", "taxi", "car_sharing", "bicycle_rental", "car_rental", "airport", "ferry_terminal")),
+        PHARMACY(setOf("pharmacy", "chemist")),
+        GROCERY(setOf("supermarket", "convenience", "grocery", "marketplace", "butcher", "greengrocer"));
+
+        fun matches(categoryTag: String?): Boolean = if (this == ALL) true else categoryTag?.lowercase() in keywords
+    }
+
     /**
      * Fetches named POIs within [radiusMeters] of the point via the Overpass API.
      * Cancellable in the same way as [reverseGeocode].
+     *
+     * A larger candidate limit is fetched so results can be ranked locally by
+     * Haversine distance; the [limit] parameter is applied client-side after sorting,
+     * ensuring the displayed list is reliably the nearest POIs.
+     *
+     * [category] filters results to food, transit, pharmacy, or grocery POIs; "all" returns everything.
      */
     suspend fun getNearbyPois(
         latitude: Double,
         longitude: Double,
         radiusMeters: Int = 500,
-        limit: Int = 20
+        limit: Int = 20,
+        category: String = "all"
     ): Result<List<NearbyPoi>> = withContext(Dispatchers.IO) {
         require(radiusMeters in 50..10000) { "Radius must be between 50 and 10000 meters." }
         require(limit in 1..100) { "Limit must be between 1 and 100." }
         try {
-            val query = "[out:json];(node(around:$radiusMeters,$latitude,$longitude)[name];" +
-                "way(around:$radiusMeters,$latitude,$longitude)[name];" +
-                "relation(around:$radiusMeters,$latitude,$longitude)[name]);out center $limit;"
+            val poiCategory = PoiCategory.valueOf(category.uppercase())
+            val typeFilter = when (poiCategory) {
+                PoiCategory.ALL -> "[name]"
+                else -> poiCategory.keywords.joinToString(separator = "") { kw ->
+                    "[\"$kw\"][name]"
+                }
+            }
+            val query = "[out:json];(node(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
+                "way(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
+                "relation(around:$radiusMeters,$latitude,$longitude)$typeFilter);out center ${limit * 5};"
             val url = "https://overpass-api.de/api/interpreter"
 
             val body = ("data=" + java.net.URLEncoder.encode(query, "UTF-8"))
@@ -110,19 +135,21 @@ class LocationRepository {
 
             val pois = overpassResult.elements.mapNotNull { elem ->
                 val name = elem.tags["name"] ?: return@mapNotNull null
-                val category = elem.tags["amenity"] ?: elem.tags["shop"] ?: elem.tags["tourism"]
+                val categoryTag = elem.tags["amenity"] ?: elem.tags["shop"] ?: elem.tags["tourism"]
                     ?: elem.tags["leisure"] ?: elem.tags["building"] ?: "poi"
+                if (!poiCategory.matches(categoryTag)) return@mapNotNull null
                 val lat = elem.lat ?: elem.center?.lat ?: return@mapNotNull null
                 val lon = elem.lon ?: elem.center?.lon ?: return@mapNotNull null
                 val dist = haversineMeters(latitude, longitude, lat, lon)
                 NearbyPoi(
                     name = name,
-                    category = category.replaceFirstChar { it.uppercase() },
+                    category = categoryTag.replaceFirstChar { it.uppercase() },
                     latitude = lat,
                     longitude = lon,
                     distanceMeters = dist
                 )
             }.sortedBy { it.distanceMeters }
+                .take(limit)
 
             Result.success(pois)
         } catch (e: HttpStatusException) {
