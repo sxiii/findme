@@ -134,19 +134,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None.
 **Side effects:** Writes to `findme_bookmarks` DataStore.
 
-### BookmarkStore.loadBookmarks(): List<BookmarkedPlace>
-**Purpose:** Load all saved bookmarks, newest first.
-**Inputs:** None.
-**Outputs:** List of `BookmarkedPlace` data objects.
+### filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace>
+**Purpose:** Filter saved bookmarks by name, category, or coordinates, while keeping newest-first ordering.
+**Inputs:** bookmarks list and free-text query.
+**Outputs:** Filtered `List<BookmarkedPlace>`; blank query returns the full list sorted newest-first.
 **Errors:** None.
-**Side effects:** Reads from `findme_bookmarks` DataStore.
+**Side effects:** None.
 
-### BookmarkStore.removeBookmark(latitude: Double, longitude: Double)
-**Purpose:** Remove a bookmark matching the given coordinates.
-**Inputs:** latitude, longitude.
-**Outputs:** Boolean — true if a bookmark was removed.
-**Errors:** None.
-**Side effects:** Rewrites `findme_bookmarks` DataStore without the matching entry.
 
 ### LocationRepository.reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo>
 **Purpose:** Reverse-geocode coordinates via Nominatim. Cancellable: if the calling coroutine is cancelled, the OkHttp call is cancelled via `coroutineContext` cancellation callback.

@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Atm
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,6 +54,7 @@ import com.findme.app.data.PlaceInfo
 import com.findme.app.data.BookmarkStore
 import com.findme.app.data.BookmarkedPlace
 import com.findme.app.data.DistanceUnit
+import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
 import com.findme.app.data.OverpassCenter
 import com.findme.app.ui.components.MapView
@@ -88,6 +88,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var geoHackError by remember { mutableStateOf<String?>(null) }
 
     var bookmarks by remember { mutableStateOf<List<BookmarkedPlace>>(emptyList()) }
+    var bookmarkQuery by remember { mutableStateOf("") }
     var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
@@ -705,48 +706,79 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                         }
                     } else {
+                        val visibleBookmarks = filterBookmarks(bookmarks, bookmarkQuery)
                         Text(
-                            "Saved Places (${bookmarks.size})",
+                            "Saved Places (${visibleBookmarks.size}/${bookmarks.size})",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        bookmarks.sortedByDescending { it.savedAt }.forEach { bookmark ->
-                            BookmarkRow(
-                                bookmark = bookmark,
-                                context = context,
-                                onBookmarkClick = {
-                                    // Set coordinates and switch to Location tab? Or just open map?
-                                    latInput = String.format(Locale.US, "%.6f", bookmark.latitude)
-                                    lonInput = String.format(Locale.US, "%.6f", bookmark.longitude)
-                                    selectedTab = 0 // switch to Location tab to show
-                                    // Optionally trigger search? We'll just set coords; user can click search.
-                                },
-                                onCopyCoordinates = {
-                                    val coords = "${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}"
-                                    val clip = ClipData.newPlainText("Coordinates", coords)
-                                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-                                    Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
-                                },
-                                onShare = {
-                                    val shareText = buildString {
-                                        bookmark.name?.let { appendLine(it) }
-                                        appendLine("Coordinates: ${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}")
-                                        bookmark.category?.let { appendLine("Category: $it") }
-                                    }
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share bookmark"))
-                                },
-                                onDelete = {
-                                    scope.launch {
-                                        BookmarkStore.removeBookmark(bookmark.latitude, bookmark.longitude)
-                                        bookmarks = BookmarkStore.loadBookmarks()
-                                    }
+                        OutlinedTextField(
+                            value = bookmarkQuery,
+                            onValueChange = { bookmarkQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Filter saved places") },
+                            singleLine = true,
+                            trailingIcon = {
+                                if (bookmarkQuery.isNotBlank()) {
+                                    TextButton(onClick = { bookmarkQuery = "" }) { Text("Clear") }
                                 }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
+                        )
+                        if (visibleBookmarks.isEmpty()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(24.dp).fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (bookmarkQuery.isBlank()) "No bookmarks saved yet." else "No saved places match your filter.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                            }
+                        } else {
+                            visibleBookmarks.forEach { bookmark ->
+                                BookmarkRow(
+                                    bookmark = bookmark,
+                                    context = context,
+                                    onBookmarkClick = {
+                                        // Set coordinates and switch to Location tab? Or just open map?
+                                        latInput = String.format(Locale.US, "%.6f", bookmark.latitude)
+                                        lonInput = String.format(Locale.US, "%.6f", bookmark.longitude)
+                                        selectedTab = 0 // switch to Location tab to show
+                                        // Optionally trigger search? We'll just set coords; user can click search.
+                                    },
+                                    onCopyCoordinates = {
+                                        val coords = "${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}"
+                                        val clip = ClipData.newPlainText("Coordinates", coords)
+                                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+                                        Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onShare = {
+                                        val shareText = buildString {
+                                            bookmark.name?.let { appendLine(it) }
+                                            appendLine("Coordinates: ${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}")
+                                            bookmark.category?.let { appendLine("Category: $it") }
+                                        }
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share bookmark"))
+                                    },
+                                    onDelete = {
+                                        scope.launch {
+                                            BookmarkStore.removeBookmark(bookmark.latitude, bookmark.longitude)
+                                            bookmarks = BookmarkStore.loadBookmarks()
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
                         }
                     }
                 }
@@ -914,6 +946,11 @@ private fun BookmarkRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Source: Cached bookmark",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline
             )
             val subtitle = buildString {
                 append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))

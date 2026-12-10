@@ -150,3 +150,20 @@ fun formatDistance(meters: Double, unit: DistanceUnit, locale: java.util.Locale?
         }
     }
 }
+
+/** Filter bookmarks by name, category, or coordinates; empty query returns all items. */
+fun filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace> {
+    val normalized = query.trim().lowercase(Locale.US)
+    if (normalized.isBlank()) return bookmarks.sortedByDescending { it.savedAt }
+
+    return bookmarks
+        .filter { bookmark ->
+            buildString {
+                bookmark.name?.let { append(it).append(' ') }
+                bookmark.category?.let { append(it).append(' ') }
+                append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
+            }.lowercase(Locale.US).contains(normalized)
+        }
+        .sortedByDescending { it.savedAt }
+}
+
