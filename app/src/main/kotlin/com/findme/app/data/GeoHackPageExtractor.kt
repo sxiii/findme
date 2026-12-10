@@ -27,6 +27,8 @@ data class GeoHackProviderLinks(
 /** Fetches GeoHack's coordinate page and extracts its external map links. */
 object GeoHackPageExtractor {
     private val client = OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()

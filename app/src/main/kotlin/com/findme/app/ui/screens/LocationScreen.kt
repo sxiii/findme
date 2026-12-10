@@ -57,6 +57,8 @@ import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
 import com.findme.app.data.OverpassCenter
+import com.findme.app.data.bearingDegrees
+import com.findme.app.data.compassDirection
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.google.android.gms.location.LocationServices
@@ -431,11 +433,15 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         color = MaterialTheme.colorScheme.outline
                                     )
                                 } else {
-                                    nearbyPois.take(15).forEach { poi ->
+                                    val originLat = location?.latitude ?: 0.0
+                                    val originLon = location?.longitude ?: 0.0
+                                    nearbyPois.forEach { poi ->
                                         PoiRow(
                                             poi = poi,
                                             context = context,
                                             distanceUnit = distanceUnit,
+                                            originLatitude = originLat,
+                                            originLongitude = originLon,
                                             onPoiClick = {
                                                 runCatching {
                                                     val gmmIntentUri = Uri.parse("geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})")
@@ -1003,6 +1009,8 @@ private fun PoiRow(
     poi: NearbyPoi,
     context: Context,
     distanceUnit: DistanceUnit,
+    originLatitude: Double,
+    originLongitude: Double,
     onPoiClick: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
@@ -1034,7 +1042,8 @@ private fun PoiRow(
                 Spacer(modifier = Modifier.weight(1f))
             }
             Text(
-                text = "${poi.category}  •  ${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)}",
+                text =
+                    "${poi.category}  •  ${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)}  •  ${compassDirection(bearingDegrees(originLatitude, originLongitude, poi.latitude, poi.longitude))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )

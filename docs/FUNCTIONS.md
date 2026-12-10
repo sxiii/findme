@@ -68,15 +68,15 @@ purpose, inputs, outputs, and error behavior.
 **Purpose:** Reverse-geocode coordinates via Nominatim OpenStreetMap.
 **Inputs:** latitude, longitude.
 **Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`.
-**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error.
-**Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`.
+**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout.
+**Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation.
 
-### LocationRepository.getNearbyPois(latitude, longitude): Result<List<NearbyPoi>>
-**Purpose:** Fetch nearby named POIs within 500m via Overpass API.
-**Inputs:** latitude, longitude.
+### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters, limit, category): Result<List<NearbyPoi>>
+**Purpose:** Fetch nearby named POIs within `radiusMeters` via the Overpass API, trying a mirror endpoint on failure. Results are ranked locally by Haversine distance and capped at `limit`.
+**Inputs:** latitude, longitude, optional radiusMeters (default 500, range 50..10000), limit (default 20, range 1..100), category filter (all/food/transit/pharmacy/grocery).
 **Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
-**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error.
-**Side effects:** HTTP POST to overpass-api.de/api/interpreter with `User-Agent: FindMe/1.0`.
+**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout; invalid radius/limit rejected by `require`.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on failure, with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation.
 
 ### LocationRepository.calculateDistanceMeters(lat1, lon1, lat2, lon2): Double
 **Purpose:** Haversine great-circle distance in meters.
@@ -142,19 +142,26 @@ purpose, inputs, outputs, and error behavior.
 **Side effects:** None.
 
 
-### LocationRepository.reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo>
+### LocationRepository.reverseGeocode(latitude, longitude): Result<PlaceInfo>
 **Purpose:** Reverse-geocode coordinates via Nominatim. Cancellable: if the calling coroutine is cancelled, the OkHttp call is cancelled via `coroutineContext` cancellation callback.
 **Inputs:** latitude, longitude.
 **Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`; cancellation throws `CancellationException` out of the enclosing coroutine.
 **Errors:** HTTP errors mapped via `ErrorMessages.forHttp`; transport errors via `ErrorMessages.forThrowable`.
-**Side effects:** HTTP GET to nominatim.openstreetmap.org. The underlying OkHttp call is cancelled when the coroutine is cancelled.
+**Side effects:** HTTP GET to nominatim.openstreetmap.org. The OkHttp client has 10s connect and 20s read timeouts. The underlying OkHttp call is cancelled when the coroutine is cancelled.
 
-### LocationRepository.getNearbyPois(latitude: Double, longitude: Double, radiusMeters: Int = 500, limit: Int = 20, category: String = "all"): Result<List<NearbyPoi>>
-**Purpose:** Fetch nearby named POIs within the given radius via Overpass API. Cancellable like `reverseGeocode`. Uses a larger candidate limit so results are ranked locally by Haversine distance after fetch; the display limit is applied client-side.
+### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters: Int = 500, limit: Int = 20, category: String = "all"): Result<List<NearbyPoi>>
+**Purpose:** Fetch nearby named POIs within the given radius via Overpass API with mirror fallback. Cancellable like `reverseGeocode`. Uses a larger candidate limit so results are ranked locally by Haversine distance after fetch; the display limit is applied client-side.
 **Inputs:** latitude, longitude, optional radiusMeters (default 500), limit (default 20), category filter (all/food/transit/pharmacy/grocery).
 **Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
 **Errors:** Same mapping as `reverseGeocode`; invalid radius/limit rejected by `require`.
-**Side effects:** HTTP POST to overpass-api.de/api/interpreter.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on network error or HTTP 429/5xx.
+
+### bearingDegrees(lat1, lon1, lat2, lon2): Double; compassDirection(degrees): String
+**Purpose:** Initial great-circle bearing from point 1 to point 2 (0..360°), and its 16-wind compass label (N, NE, E, …). Shown on each nearby POI row so users can orient themselves.
+**Inputs:** coordinate pairs, or a bearing in degrees.
+**Outputs:** bearing degrees; compass label string.
+**Errors:** None; assumes valid coordinates.
+**Side effects:** None.
 
 ### formatDistance(meters: Double, unit: DistanceUnit): String
 **Purpose:** Format a distance for display honoring the selected unit.

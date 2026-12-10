@@ -143,4 +143,33 @@ class LocationDataTest {
         val imperial = formatDistance(1500.0, DistanceUnit.IMPERIAL, null)
         assertTrue(imperial.contains("ft"))
     }
+
+    @Test
+    fun overpassEndpoints_primaryAndFallbackConfigured() {
+        assertEquals(
+            "https://overpass-api.de/api/interpreter",
+            LocationRepository.OVERPASS_ENDPOINTS.first()
+        )
+        assertTrue(LocationRepository.OVERPASS_ENDPOINTS.size >= 2)
+        assertTrue(LocationRepository.OVERPASS_ENDPOINTS.any { it.contains("kumi") })
+    }
+
+    @Test
+    fun bearingAndCompass_knownDirections() {
+        // Due north
+        assertEquals("N", compassDirection(bearingDegrees(51.5, -0.12, 52.5, -0.12)))
+        // Due south
+        assertEquals("S", compassDirection(bearingDegrees(52.5, -0.12, 51.5, -0.12)))
+        // NYC -> London is NE
+        val b = bearingDegrees(40.7128, -74.0060, 51.5074, -0.1278)
+        assertTrue("Expected NE-ish bearing $b", b >= 0.0 && b <= 90.0)
+        assertEquals("NE", compassDirection(b))
+    }
+
+    @Test
+    fun bearing_wrapAround() {
+        // Crossing the antimeridian eastbound: 179°E -> 179°W is ~90° east.
+        val b = bearingDegrees(0.0, 179.0, 0.0, -179.0)
+        assertTrue("Expected ~90° eastbound, got $b", b in 89.0..91.0)
+    }
 }

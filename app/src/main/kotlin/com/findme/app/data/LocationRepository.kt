@@ -24,7 +24,12 @@ import kotlin.coroutines.resumeWithException
  * cancelled and `CancellationException` propagates instead of a `Result`.
  */
 class LocationRepository {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -112,26 +117,41 @@ class LocationRepository {
             val query = "[out:json];(node(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
                 "way(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
                 "relation(around:$radiusMeters,$latitude,$longitude)$typeFilter);out center ${limit * 5};"
-            val url = "https://overpass-api.de/api/interpreter"
 
             val body = ("data=" + java.net.URLEncoder.encode(query, "UTF-8"))
                 .toRequestBody("application/x-www-form-urlencoded".toMediaType())
 
-            val request = Request.Builder()
-                .url(url)
-                .post(body)
-                .addHeader("User-Agent", "FindMe/1.0")
-                .build()
-
-            val responseBody = executeCancellable(request) { response ->
-                if (!response.isSuccessful) {
-                    throw HttpStatusException(response.code)
+            // Try primary Overpass endpoint first, fall back to the kumi mirror on
+            // network failure or HTTP 429/5xx (rate-limit / availability).
+            var lastError: Exception? = null
+            var responseBody: String? = null
+            for (url in OVERPASS_ENDPOINTS) {
+                currentCoroutineContext().ensureActive()
+                val request = Request.Builder()
+                    .url(url)
+                    .post(body)
+                    .addHeader("User-Agent", "FindMe/1.0")
+                    .build()
+                try {
+                    responseBody = executeCancellable(request) { response ->
+                        if (!response.isSuccessful) throw HttpStatusException(response.code)
+                        response.body?.string()
+                            ?: throw Exception("Overpass returned an empty response. Try again.")
+                    }
+                    break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: HttpStatusException) {
+                    lastError = e
+                    // Only retry on rate-limit / server errors; other codes are final.
+                    if (e.code != 429 && e.code !in 500..599) throw e
+                } catch (e: Exception) {
+                    lastError = e
                 }
-                response.body?.string()
-                    ?: throw Exception("Overpass returned an empty response. Try again.")
             }
+            val bodyText = responseBody ?: throw lastError ?: Exception("Overpass request failed.")
 
-            val overpassResult = json.decodeFromString(OverpassResponse.serializer(), responseBody)
+            val overpassResult = json.decodeFromString(OverpassResponse.serializer(), bodyText)
 
             val pois = overpassResult.elements.mapNotNull { elem ->
                 val name = elem.tags["name"] ?: return@mapNotNull null
@@ -209,6 +229,13 @@ class LocationRepository {
                 }
             })
         }
+
+    companion object {
+        val OVERPASS_ENDPOINTS = listOf(
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter"
+        )
+    }
 
     private class HttpStatusException(val code: Int) : Exception("HTTP $code")
 }
