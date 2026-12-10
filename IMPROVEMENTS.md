@@ -15,7 +15,13 @@
 - [x] **Saved/bookmarked places**: Persist favorite coordinates, view in a separate tab, share, copy, delete.
 
 ## Suggested next improvements
-- [ ] **Nearby Radius Presets**: Add one-tap radius chips so users can quickly switch between 250m / 500m / 1km / 2km without retyping.
-- [ ] **DMS Coordinate View**: Show decimal and DMS coordinates together with copy actions for easier cross-tool use.
-- [ ] **Data Source Summary**: Surface a small source badge for Nominatim, Overpass, GeoHack, and cached bookmarks to make provenance clearer.
-- [ ] **Bookmark Search**: Add text filtering in Saved places so long bookmark lists stay usable.
+- [x] **Nearby Radius Presets**: Add one-tap radius chips so users can quickly switch between 250m / 500m / 1km / 2km without retyping.
+- [x] **DMS Coordinate View**: Show decimal and DMS coordinates together with copy actions for easier cross-tool use.
+- [x] **Data Source Summary**: Surface a small source badge for Nominatim, Overpass, GeoHack, and cached bookmarks to make provenance clearer.
+- [x] **Bookmark Search**: Add text filtering in Saved places so long bookmark lists stay usable.
+- [x] **Stuck loading fix**: Reset `isLoading` when GPS permission is denied; always invoke the location callback so loading never hangs.
+- [x] **Cancellable searches**: Introduce a single `searchJob` cancelled before every new GPS/manual search and on radius/category chip changes.
+- [x] **Full launch restore**: Restore last location including place details and nearby POIs, not just the input fields.
+- [ ] **POI share respects distance unit**: ensure shared POI text uses the selected metric/imperial unit.
+- [ ] **Manual "Retry" button** on map and network error cards.
+- [ ] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.
