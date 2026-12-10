@@ -6,7 +6,7 @@ purpose, inputs, outputs, and error behavior.
 ## UI Layer — `com.findme.app.ui.components`
 
 ### PlaceCard(placeInfo: PlaceInfo)
-**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, each row with a copy-to-clipboard button.
+**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, and per-row copy buttons.
 **Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName.
 **Outputs:** Compose UI (no return value).
 **Errors:** None; copy actions are wrapped in `ClipboardManager.setPrimaryClip` which never throws on valid input.

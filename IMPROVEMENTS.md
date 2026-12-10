@@ -13,3 +13,9 @@
 - [x] **GeoHack Detail**: Expand GeoHack DB tab to show more provider details beyond just links (e.g., source name, reliability tag).
 - [x] **Performance**: Ensure repository calls are fully cancellable if the user switches tabs or triggers a new search.
 - [x] **Saved/bookmarked places**: Persist favorite coordinates, view in a separate tab, share, copy, delete.
+
+## Suggested next improvements
+- [ ] **Nearby Radius Presets**: Add one-tap radius chips so users can quickly switch between 250m / 500m / 1km / 2km without retyping.
+- [ ] **DMS Coordinate View**: Show decimal and DMS coordinates together with copy actions for easier cross-tool use.
+- [ ] **Data Source Summary**: Surface a small source badge for Nominatim, Overpass, GeoHack, and cached bookmarks to make provenance clearer.
+- [ ] **Bookmark Search**: Add text filtering in Saved places so long bookmark lists stay usable.

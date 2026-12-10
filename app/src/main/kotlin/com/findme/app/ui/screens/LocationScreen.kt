@@ -412,6 +412,40 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val radiusOptions = listOf(250, 500, 1000, 2000)
+                                    radiusOptions.forEach { radius ->
+                                        FilterChip(
+                                            selected = nearbyRadius == radius,
+                                            onClick = {
+                                                nearbyRadius = radius
+                                                val current = location
+                                                if (current != null) {
+                                                    scope.launch {
+                                                        isNearbyLoading = true
+                                                        nearbyError = null
+                                                        repository.getNearbyPois(
+                                                            current.latitude,
+                                                            current.longitude,
+                                                            radiusMeters = nearbyRadius,
+                                                            category = nearbyCategory
+                                                        ).onSuccess { pois ->
+                                                            nearbyPois = pois
+                                                        }.onFailure { err ->
+                                                            nearbyError = err.message ?: "Failed to load nearby places"
+                                                        }
+                                                        isNearbyLoading = false
+                                                    }
+                                                }
+                                            },
+                                            label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     nearbyCategories.forEach { (value, label) ->
                                         FilterChip(
                                             selected = nearbyCategory == value,
