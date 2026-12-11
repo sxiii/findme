@@ -19,12 +19,16 @@ data class GeoHackProviderLinks(
     val provider: String,
     val map: List<GeoHackPageLink>,
     val satellite: List<GeoHackPageLink>,
-    val other: List<GeoHackPageLink>
+    val other: List<GeoHackPageLink>,
+    val reliability: GeoHackReliability,
+    val sourceName: String
 )
 
 /** Fetches GeoHack's coordinate page and extracts its external map links. */
 object GeoHackPageExtractor {
     private val client = OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -68,6 +72,8 @@ object GeoHackPageExtractor {
     fun parse(html: String, latitude: Double? = null, longitude: Double? = null): List<GeoHackProviderLinks> {
         data class MutableProvider(
             val displayName: String,
+            val reliability: GeoHackReliability,
+            val sourceName: String,
             val map: MutableList<GeoHackPageLink> = mutableListOf(),
             val satellite: MutableList<GeoHackPageLink> = mutableListOf(),
             val other: MutableList<GeoHackPageLink> = mutableListOf()
@@ -110,7 +116,14 @@ object GeoHackPageExtractor {
                 if (!url.any { it.isDigit() }) continue
             }
 
-            val provider = providers.getOrPut(host) { MutableProvider(providerName(host)) }
+            val provider = providers.getOrPut(host) {
+                val name = providerName(host)
+                MutableProvider(
+                    name,
+                    GeoHackProviderReliability.reliabilityFor(host),
+                    GeoHackProviderReliability.sourceNameFor(host)
+                )
+            }
             val option = GeoHackPageLink(label = label, url = uri.toASCIIString())
 
             // Deduplicate links with the exact same URL within this provider
@@ -136,7 +149,9 @@ object GeoHackPageExtractor {
                     provider = provider.displayName,
                     map = provider.map.toList(),
                     satellite = provider.satellite.toList(),
-                    other = provider.other.toList()
+                    other = provider.other.toList(),
+                    reliability = provider.reliability,
+                    sourceName = provider.sourceName
                 )
             }
     }

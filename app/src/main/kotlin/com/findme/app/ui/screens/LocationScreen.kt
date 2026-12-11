@@ -15,18 +15,24 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Atm
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,16 +45,26 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.findme.app.data.GeoHackPageExtractor
 import com.findme.app.data.GeoHackProviderLinks
+import com.findme.app.data.GeoHackReliability
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.LocationRepository
 import com.findme.app.data.LocationStore
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.PlaceInfo
+import com.findme.app.data.BookmarkStore
+import com.findme.app.data.BookmarkedPlace
+import com.findme.app.data.DistanceUnit
+import com.findme.app.data.filterBookmarks
+import com.findme.app.data.formatDistance
+import com.findme.app.data.OverpassCenter
+import com.findme.app.data.bearingDegrees
+import com.findme.app.data.compassDirection
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.google.android.gms.location.LocationServices
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,9 +78,13 @@ fun LocationScreen(isDarkMode: Boolean) {
     var location by remember { mutableStateOf<LocationCoordinates?>(null) }
     var placeInfo by remember { mutableStateOf<PlaceInfo?>(null) }
     var nearbyPois by remember { mutableStateOf<List<NearbyPoi>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var isPlaceLoading by remember { mutableStateOf(false) }
+    var isNearbyLoading by remember { mutableStateOf(false) }
+    var placeError by remember { mutableStateOf<String?>(null) }
+    var nearbyError by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember { mutableStateOf(false) }
+    /** Tracks the in-flight search job so successive searches cancel the previous one. */
+    var searchJob by remember { mutableStateOf<Job?>(null) }
 
     var latInput by remember { mutableStateOf("40.7128") }
     var lonInput by remember { mutableStateOf("-74.0060") }
@@ -72,8 +92,106 @@ fun LocationScreen(isDarkMode: Boolean) {
     var isGeoHackLoading by remember { mutableStateOf(false) }
     var geoHackError by remember { mutableStateOf<String?>(null) }
 
+    var bookmarks by remember { mutableStateOf<List<BookmarkedPlace>>(emptyList()) }
+    var bookmarkQuery by remember { mutableStateOf("") }
+    var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
+    var nearbyRadius by remember { mutableStateOf(500) }
+    var nearbyCategory by remember { mutableStateOf("all") }
+
     var selectedTab by remember { mutableStateOf(0) }
-    val tabs = listOf("Location & Map", "GeoHack DB")
+    val tabs = listOf("Location & Map", "GeoHack DB", "Saved")
+
+    /**
+     * Performs the actual place info, nearby POIs, and GeoHack fetch for the given coordinates.
+     * Runs in the caller's coroutine context (should be inside `searchJob`).
+     */
+    suspend fun performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) {
+        // Reset states
+        isPlaceLoading = true
+        isNearbyLoading = true
+        isGeoHackLoading = true
+        placeError = null
+        nearbyError = null
+        geoHackError = null
+
+        // Fetch place info
+        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+            if (info != null) {
+                placeInfo = info
+            } else {
+                placeError = err
+            }
+            isPlaceLoading = false
+        }
+
+        // Fetch nearby POIs
+        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
+            nearbyPois = pois
+        }.onFailure { err ->
+            nearbyError = err.message ?: "Failed to load nearby places"
+        }
+        isNearbyLoading = false
+
+        // Fetch GeoHack providers
+        runCatching {
+            geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+        }.onFailure { err ->
+            geoHackError = err.message ?: "Failed to fetch GeoHack DB"
+        }
+        isGeoHackLoading = false
+    }
+
+    /**
+     * Launches a new search for the given coordinates.
+     * If [useGPS] is true, it will request a GPS location and then perform the search with those coordinates.
+     * Otherwise, if [lat] and [lon] are provided they will be used; if not, the current `location` state is used.
+     * The function ensures the previous `searchJob` is cancelled before starting a new one, and manages the loading/error states.
+     */
+    fun performSearch(
+        useGPS: Boolean = false,
+        lat: Double? = null,
+        lon: Double? = null,
+        forceReload: Boolean = false,
+        onDone: (() -> Unit)? = null
+    ) {
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            if (useGPS) {
+                // Request GPS and then search with those coordinates
+                requestLocationUpdate(context, scope) { glat, glon ->
+                    scope.launch {
+                        location = LocationCoordinates(glat, glon)
+                        latInput = String.format(Locale.US, "%.6f", glat)
+                        lonInput = String.format(Locale.US, "%.6f", glon)
+                        LocationStore.saveLastLocation(glat, glon)
+                        performSearchForCoordinates(glat, glon, forceReload)
+                    }
+                }
+            } else {
+                val targetLat = lat ?: location?.latitude
+                val targetLon = lon ?: location?.longitude
+                if (targetLat != null && targetLon != null) {
+                    // Use provided or current location
+                    performSearchForCoordinates(targetLat, targetLon, forceReload)
+                } else {
+                    // If no location available, try to parse manual inputs as fallback
+                    try {
+                        val manualLat = latInput.toDoubleOrNull()
+                        val manualLon = lonInput.toDoubleOrNull()
+                        if (manualLat != null && manualLon != null) {
+                            performSearchForCoordinates(manualLat, manualLon, forceReload)
+                        } else {
+                            // Show error? Should not be called without valid coordinates.
+                        }
+                    } catch (e: Exception) {
+                        placeError = e.message
+                        isPlaceLoading = false
+                        isNearbyLoading = false
+                    }
+                }
+            }
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -81,31 +199,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         permissionGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (permissionGranted) {
-            requestLocationUpdate(context, scope) { lat, lon ->
-                location = LocationCoordinates(lat, lon)
-                latInput = String.format(Locale.US, "%.6f", lat)
-                lonInput = String.format(Locale.US, "%.6f", lon)
-                scope.launch {
-                    LocationStore.saveLastLocation(lat, lon)
-                }
-                fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                    if (info != null) {
-                        placeInfo = info
-                        error = null
-                    } else {
-                        error = err
-                    }
-                    isLoading = false
-                }
-                scope.launch {
-                    repository.getNearbyPois(lat, lon).onSuccess { pois ->
-                        nearbyPois = pois
-                    }
-                    runCatching {
-                        geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
-                    }
-                }
-            }
+            performSearch(useGPS = true, forceReload = true)
         }
     }
 
@@ -117,10 +211,16 @@ fun LocationScreen(isDarkMode: Boolean) {
         // Restore last searched coordinate from persistent storage
         LocationStore.init(context)
         val saved = LocationStore.loadLastLocation()
-        if (saved != null) {
-            latInput = String.format(Locale.US, "%.6f", saved.first)
-            lonInput = String.format(Locale.US, "%.6f", saved.second)
+        if (saved != null && placeInfo == null) {
+            val lat = saved.first
+            val lon = saved.second
+            latInput = String.format(Locale.US, "%.6f", lat)
+            lonInput = String.format(Locale.US, "%.6f", lon)
+            performSearch(lat = lat, lon = lon)
         }
+        BookmarkStore.init(context)
+        // initial load
+        bookmarks = BookmarkStore.loadBookmarks()
     }
 
     Column(
@@ -151,51 +251,16 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     Button(
                         onClick = {
-                            isLoading = true
-                            error = null
-                            if (permissionGranted) {
-                                requestLocationUpdate(context, scope) { lat, lon ->
-                                    location = LocationCoordinates(lat, lon)
-                                    latInput = String.format(Locale.US, "%.6f", lat)
-                                    lonInput = String.format(Locale.US, "%.6f", lon)
-                                    scope.launch {
-                                        LocationStore.saveLastLocation(lat, lon)
-                                    }
-                                    fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                                        if (info != null) {
-                                            placeInfo = info
-                                            error = null
-                                        } else {
-                                            error = err
-                                        }
-                                        isLoading = false
-                                    }
-                                    scope.launch {
-                                        repository.getNearbyPois(lat, lon).onSuccess { pois ->
-                                            nearbyPois = pois
-                                        }
-                                        runCatching {
-                                            geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
-                                        }
-                                    }
-                                }
-                            } else {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }
+                            performSearch(useGPS = true)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                        enabled = !isLoading
+                        enabled = !isPlaceLoading && !isNearbyLoading
                     ) {
                         Icon(Icons.Filled.MyLocation, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isLoading) "Locating..." else "Get GPS Location")
+                        Text(if (isPlaceLoading || isNearbyLoading) "Locating..." else "Get GPS Location")
                     }
 
                     // Manual Coordinate Search Card
@@ -233,48 +298,28 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                             Button(
                                 onClick = {
-                                    scope.launch {
-                                        isLoading = true
-                                        error = null
-                                        try {
-                                            val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude")
-                                            val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude")
-                                            require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
-                                            require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
-                                            location = LocationCoordinates(lat, lon)
-                                            scope.launch {
-                                                LocationStore.saveLastLocation(lat, lon)
-                                            }
-                                            fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-                                                if (info != null) {
-                                                    placeInfo = info
-                                                    error = null
-                                                } else {
-                                                    error = err
-                                                }
-                                                isLoading = false
-                                            }
-                                            repository.getNearbyPois(lat, lon).onSuccess { pois ->
-                                                nearbyPois = pois
-                                            }
-                                            runCatching {
-                                                geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
-                                            }
-                                        } catch (e: Exception) {
-                                            error = e.message ?: "Invalid coordinates"
-                                            isLoading = false
-                                        }
+                                    try {
+                                        val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude")
+                                        val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude")
+                                        require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
+                                        require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
+                                        performSearch(lat = lat, lon = lon)
+                                    } catch (e: Exception) {
+                                        placeError = e.message ?: "Invalid coordinates"
+                                        nearbyError = null
+                                        isPlaceLoading = false
+                                        isNearbyLoading = false
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = !isLoading
+                                enabled = !isPlaceLoading && !isNearbyLoading
                             ) {
                                 Text("Search Coordinates & Load POIs")
                             }
                         }
                     }
 
-                    if (isLoading) {
+                    if (isPlaceLoading || isNearbyLoading) {
                         Box(
                             modifier = Modifier.fillMaxWidth().height(100.dp),
                             contentAlignment = Alignment.Center
@@ -283,33 +328,32 @@ fun LocationScreen(isDarkMode: Boolean) {
                         }
                     }
 
-                    error?.let {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    "Error",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                    placeError?.let { err ->
+                        ErrorCard(
+                            title = "Place lookup error",
+                            message = err,
+                            onRetry = {
+                                performSearch(forceReload = true)
                             }
-                        }
+                        )
+                    }
+
+                    nearbyError?.let { err ->
+                        ErrorCard(
+                            title = "Nearby POIs error",
+                            message = err,
+                            onRetry = {
+                                performSearch(forceReload = true)
+                            }
+                        )
                     }
 
                     placeInfo?.let { info ->
-                        PlaceCard(placeInfo = info)
+                        PlaceCard(placeInfo = info, onBookmarkSaved = {
+                            scope.launch {
+                                bookmarks = BookmarkStore.loadBookmarks()
+                            }
+                        })
                         MapView(
                             latitude = info.coordinates.latitude,
                             longitude = info.coordinates.longitude,
@@ -319,24 +363,85 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 .requiredHeight(300.dp)
                         )
 
-                        if (nearbyPois.isNotEmpty()) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        val nearbyCategories = listOf(
+                            "all" to "All",
+                            "food" to "Food",
+                            "transit" to "Transit",
+                            "pharmacy" to "Pharmacy",
+                            "grocery" to "Grocery"
+                        )
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Text(
+                                    "Nearby Objects & POIs (OpenStreetMap)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                DistanceUnitToggle(
+                                    selected = distanceUnit,
+                                    onSelect = { distanceUnit = it }
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val radiusOptions = listOf(250, 500, 1000, 2000)
+                                    radiusOptions.forEach { radius ->
+                                        FilterChip(
+                                            selected = nearbyRadius == radius,
+                                            onClick = {
+                                                nearbyRadius = radius
+                                                val current = location
+                                                if (current != null) {
+                                                    performSearch(lat = current.latitude, lon = current.longitude)
+                                                }
+                                            },
+                                            label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    nearbyCategories.forEach { (value, label) ->
+                                        FilterChip(
+                                            selected = nearbyCategory == value,
+                                            onClick = {
+                                                nearbyCategory = value
+                                                val current = location
+                                                if (current != null) {
+                                                    performSearch(lat = current.latitude, lon = current.longitude)
+                                                }
+                                            },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                if (nearbyPois.isEmpty() && !isNearbyLoading) {
                                     Text(
-                                        "Nearby Objects & POIs (OpenStreetMap)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = "No nearby POIs found for this radius and category.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.outline
                                     )
-                                    nearbyPois.take(15).forEach { poi ->
+                                } else {
+                                    val originLat = location?.latitude ?: 0.0
+                                    val originLon = location?.longitude ?: 0.0
+                                    nearbyPois.forEach { poi ->
                                         PoiRow(
                                             poi = poi,
                                             context = context,
+                                            distanceUnit = distanceUnit,
+                                            originLatitude = originLat,
+                                            originLongitude = originLon,
                                             onPoiClick = {
                                                 runCatching {
                                                     val gmmIntentUri = Uri.parse("geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})")
@@ -362,13 +467,20 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     appendLine(poi.name)
                                                     appendLine(poi.category)
                                                     appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
-                                                    appendLine("${poi.distanceMeters.toInt()}m away")
+                                                    appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
                                                 }
                                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                                     type = "text/plain"
                                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                                 }
                                                 context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
+                                            },
+                                            onBookmarkPoi = {
+                                                scope.launch {
+                                                    BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
+                                                    Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
+                                                    bookmarks = BookmarkStore.loadBookmarks()
+                                                }
                                             }
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -521,6 +633,146 @@ fun LocationScreen(isDarkMode: Boolean) {
                     Spacer(modifier = Modifier.height(32.dp))
                 }
             }
+            2 -> {
+                // Saved Bookmarks Tab
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (bookmarks.isEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(32.dp).fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "No bookmarks saved yet.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.outline
+                                )
+                            }
+                        }
+                    } else {
+                        val visibleBookmarks = filterBookmarks(bookmarks, bookmarkQuery)
+                        Text(
+                            "Saved Places (${visibleBookmarks.size}/${bookmarks.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        OutlinedTextField(
+                            value = bookmarkQuery,
+                            onValueChange = { bookmarkQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Filter saved places") },
+                            singleLine = true,
+                            trailingIcon = {
+                                if (bookmarkQuery.isNotBlank()) {
+                                    TextButton(onClick = { bookmarkQuery = "" }) { Text("Clear") }
+                                }
+                            }
+                        )
+                        if (visibleBookmarks.isEmpty()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(24.dp).fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (bookmarkQuery.isBlank()) "No bookmarks saved yet." else "No saved places match your filter.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                            }
+                        } else {
+                            visibleBookmarks.forEach { bookmark ->
+                                BookmarkRow(
+                                    bookmark = bookmark,
+                                    context = context,
+                                    onBookmarkClick = {
+                                        // Fill fields, switch to Location tab, and search immediately.
+                                        latInput = String.format(Locale.US, "%.6f", bookmark.latitude)
+                                        lonInput = String.format(Locale.US, "%.6f", bookmark.longitude)
+                                        location = LocationCoordinates(bookmark.latitude, bookmark.longitude)
+                                        selectedTab = 0
+                                        performSearch(lat = bookmark.latitude, lon = bookmark.longitude)
+                                    },
+                                    onCopyCoordinates = {
+                                        val coords = "${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}"
+                                        val clip = ClipData.newPlainText("Coordinates", coords)
+                                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+                                        Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onShare = {
+                                        val shareText = buildString {
+                                            bookmark.name?.let { appendLine(it) }
+                                            appendLine("Coordinates: ${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}")
+                                            bookmark.category?.let { appendLine("Category: $it") }
+                                        }
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share bookmark"))
+                                    },
+                                    onDelete = {
+                                        scope.launch {
+                                            BookmarkStore.removeBookmark(bookmark.latitude, bookmark.longitude)
+                                            bookmarks = BookmarkStore.loadBookmarks()
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A composable that shows an error card with a retry button.
+ */
+@Composable
+private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Retry")
+            }
         }
     }
 }
@@ -541,10 +793,16 @@ private fun requestLocationUpdate(
                 fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                     if (location != null) {
                         onLocation(location.latitude, location.longitude)
+                    } else {
+                        // No last location known — fall back to a default so the
+                        // screen never stays stuck in a loading state.
+                        onLocation(40.7128, -74.0060) // Fallback to NYC for demo
                     }
                 }.addOnFailureListener {
-                    onLocation(40.7128, -74.0060) // Fallback to NYC for demo
+                    onLocation(40.7128, -74.0060) // Fallback
                 }
+            } else {
+                onLocation(40.7128, -74.0060) // Permission not granted: fallback
             }
         } catch (e: Exception) {
             onLocation(40.7128, -74.0060) // Fallback
@@ -583,6 +841,11 @@ private fun poiIconFor(category: String): androidx.compose.ui.graphics.vector.Im
 
 @Composable
 private fun ProviderCard(provider: GeoHackProviderLinks, context: Context) {
+    val reliabilityColor = when (provider.reliability) {
+        GeoHackReliability.HIGH -> Color(0xFF4CAF50)  // green
+        GeoHackReliability.MEDIUM -> Color(0xFFFFC107) // amber
+        GeoHackReliability.LOW -> Color(0xFFF44336) // red
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -592,14 +855,40 @@ private fun ProviderCard(provider: GeoHackProviderLinks, context: Context) {
             modifier = Modifier.padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = provider.provider,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = provider.provider,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                // Reliability chip
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(reliabilityColor)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = provider.reliability.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+            }
+            // Source name if different from provider? we already used provider name, but can add if needed
+            if (provider.sourceName != provider.provider) {
+                Text(
+                    text = provider.sourceName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             val allLinks = provider.map + provider.satellite + provider.other
             allLinks.forEach { link ->
                 OutlinedButton(
@@ -628,12 +917,105 @@ private fun ProviderCard(provider: GeoHackProviderLinks, context: Context) {
 }
 
 @Composable
+private fun BookmarkRow(
+    bookmark: BookmarkedPlace,
+    context: Context,
+    onBookmarkClick: () -> Unit,
+    onCopyCoordinates: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onBookmarkClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = if (bookmark.category != null) poiIconFor(bookmark.category) else Icons.Filled.Place,
+            contentDescription = "Category ${bookmark.category ?: "Place"}",
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bookmark.name ?: "Unnamed place",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Source: Cached bookmark",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+            val subtitle = buildString {
+                append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
+                bookmark.category?.let { append("  •  $it") }
+            }
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        }
+        IconButton(onClick = onCopyCoordinates, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy coordinates", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        IconButton(onClick = onShare, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Filled.Share, contentDescription = "Share bookmark", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Filled.Delete, contentDescription = "Delete bookmark", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun DistanceUnitToggle(selected: DistanceUnit, onSelect: (DistanceUnit) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Distances", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(modifier = Modifier.width(150.dp)) {
+            Button(
+                onClick = { onSelect(DistanceUnit.METRIC) },
+                modifier = Modifier.weight(1f),
+                colors = if (selected == DistanceUnit.METRIC) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                } else ButtonDefaults.buttonColors()
+            ) {
+                Text("Metric")
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Button(
+                onClick = { onSelect(DistanceUnit.IMPERIAL) },
+                modifier = Modifier.weight(1f),
+                colors = if (selected == DistanceUnit.IMPERIAL) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                } else ButtonDefaults.buttonColors()
+            ) {
+                Text("Imperial")
+            }
+        }
+    }
+}
+
+@Composable
 private fun PoiRow(
     poi: NearbyPoi,
     context: Context,
+    distanceUnit: DistanceUnit,
+    originLatitude: Double,
+    originLongitude: Double,
     onPoiClick: () -> Unit,
     onCopyCoordinates: () -> Unit,
-    onSharePoi: () -> Unit
+    onSharePoi: () -> Unit,
+    onBookmarkPoi: () -> Unit
 ) {
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     Row(
@@ -661,7 +1043,8 @@ private fun PoiRow(
                 Spacer(modifier = Modifier.weight(1f))
             }
             Text(
-                text = "${poi.category}  •  ${poi.distanceMeters.toInt()}m",
+                text =
+                    "${poi.category}  •  ${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)}  •  ${compassDirection(bearingDegrees(originLatitude, originLongitude, poi.latitude, poi.longitude))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
@@ -671,6 +1054,17 @@ private fun PoiRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(
+                onClick = onBookmarkPoi,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.BookmarkBorder,
+                    contentDescription = "Bookmark ${poi.name}",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             IconButton(
                 onClick = onCopyCoordinates,
                 modifier = Modifier.size(32.dp)

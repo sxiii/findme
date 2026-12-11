@@ -1,5 +1,6 @@
 package com.findme.app.ui.components
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.ConsoleMessage
@@ -36,6 +37,7 @@ fun MapView(
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
+    var reloadKey by remember { mutableIntStateOf(0) } // used to force reload on retry
 
     Box(modifier = modifier) {
         AndroidView(
@@ -83,7 +85,7 @@ fun MapView(
                     }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
                     val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
                     tag = htmlContent
@@ -92,7 +94,9 @@ fun MapView(
             },
             update = { webView ->
                 val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
-                if (webView.tag != htmlContent) {
+                // The reloadKey ensures the update block sees a different key, forcing a reload
+                // (we ignore the tag comparison and just reload if key changed)
+                if (webView.tag != htmlContent || reloadKey != 0) {
                     webView.tag = htmlContent
                     webView.loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
@@ -108,12 +112,26 @@ fun MapView(
                 color = MaterialTheme.colorScheme.errorContainer,
                 shape = MaterialTheme.shapes.small
             ) {
-                Text(
-                    text = err,
+                Row(
                     modifier = Modifier.padding(8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            errorMessage = null
+                            reloadKey++ // triggers reload
+                        }
+                    ) {
+                        Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
             }
         }
 
@@ -138,18 +156,17 @@ fun MapView(
 
         SmallFloatingActionButton(
             onClick = {
-                val gmmIntentUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(Location)")
-                val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
-                    setPackage("com.google.android.apps.maps")
-                }
-                try {
-                    context.startActivity(mapIntent)
-                } catch (e: Exception) {
-                    val browserIntent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://www.openstreetmap.org/?mlat=$latitude&mlon=$longitude#map=16/$latitude/$longitude")
-                    )
-                    context.startActivity(browserIntent)
+                val mapUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(Location)")
+                val mapIntent = Intent(Intent.ACTION_VIEW, mapUri)
+                val canStartMapIntent = mapIntent.resolveActivity(context.packageManager) != null
+                if (canStartMapIntent) {
+                    try {
+                        context.startActivity(mapIntent)
+                    } catch (e: Exception) {
+                        openInBrowser(context, latitude, longitude)
+                    }
+                } else {
+                    openInBrowser(context, latitude, longitude)
                 }
             },
             modifier = Modifier
@@ -274,4 +291,10 @@ private fun generateMapHtml(
         </body>
         </html>
     """.trimIndent()
+}
+
+private fun openInBrowser(context: Context, lat: Double, lon: Double) {
+    val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
+    val browserIntent = Intent(Intent.ACTION_VIEW, uri)
+    context.startActivity(browserIntent)
 }

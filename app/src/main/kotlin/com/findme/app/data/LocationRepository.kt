@@ -1,99 +1,250 @@
 package com.findme.app.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
+/**
+ * Network-backed location services (Nominatim reverse-geocode, Overpass POIs).
+ *
+ * Both public suspend functions run their OkHttp calls on [Dispatchers.IO] and
+ * are *cooperatively cancellable*: if the calling coroutine is cancelled (tab
+ * switch, new search, screen disposal), the in-flight OkHttp [Call] is
+ * cancelled and `CancellationException` propagates instead of a `Result`.
+ */
 class LocationRepository {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Reverse-geocodes coordinates via Nominatim OpenStreetMap.
+     *
+     * Note: cancellation is intentionally NOT converted into a [Result]
+     * failure — cancelling the enclosing coroutine cancels this call.
+     */
+    // Simple in-memory cache for reverse geocode results
+    private val reverseCache = mutableMapOf<Pair<Double, Double>, PlaceInfo>()
 
     suspend fun reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo> =
         withContext(Dispatchers.IO) {
+            // Return cached result when only radius/category changed and coordinates
+            // stay the same — avoids re-hitting Nominatim for identical lookups.
+            val key = Pair(latitude, longitude)
+            reverseCache[key]?.let { return@withContext Result.success(it) }
+
             try {
-                val url = "https://nominatim.openstreetmap.org/reverse?format=json&lat=$latitude&lon=$longitude"
+                val url = "https://nominatim.openstreetmap.org/reverse?format=json" +
+                    "&lat=$latitude&lon=$longitude&addressdetails=1"
                 val request = Request.Builder()
                     .url(url)
                     .addHeader("User-Agent", "FindMe/1.0")
                     .build()
 
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(
-                        Exception(ErrorMessages.forHttp(response.code, "OpenStreetMap"))
-                    )
+                val body = executeCancellable(request) { response ->
+                    if (!response.isSuccessful) {
+                        throw HttpStatusException(response.code)
+                    }
+                    response.body?.string()
+                        ?: throw Exception("OpenStreetMap returned an empty response. Try again.")
                 }
 
-                val body = response.body?.string()
-                    ?: return@withContext Result.failure(Exception("OpenStreetMap returned an empty response. Try again."))
                 val result = json.decodeFromString(ReverseGeocodeResult.serializer(), body)
-
                 val address = buildAddressString(result.address)
-                val placeInfo = PlaceInfo(
-                    coordinates = LocationCoordinates(latitude, longitude),
-                    address = address,
-                    description = result.displayName,
-                    displayName = result.displayName
-                )
+                Result.success(
+                    PlaceInfo(
+                        coordinates = LocationCoordinates(latitude, longitude),
+                        address = address.ifBlank { result.displayName },
+                        description = result.displayName,
+                        displayName = result.displayName
+                    )
+                ).also { reverseCache[key] = it.getOrThrow() }
 
-                Result.success(placeInfo)
+            } catch (e: HttpStatusException) {
+                currentCoroutineContext().ensureActive()
+                Result.failure(Exception(ErrorMessages.forHttp(e.code, "OpenStreetMap")))
             } catch (e: Exception) {
+                // Cancellation must propagate — do not swallow it into a Result.
+                currentCoroutineContext().ensureActive()
                 Result.failure(Exception(ErrorMessages.forThrowable(e)))
             }
         }
 
-    private fun buildAddressString(address: AddressInfo): String {
-        val parts = mutableListOf<String>()
-        address.road?.let { parts.add(it) }
-        address.suburb?.let { parts.add(it) }
-        address.city?.let { parts.add(it) }
-        address.town?.let { parts.add(it) }
-        address.postcode?.let { parts.add(it) }
-        address.country?.let { parts.add(it) }
-        return parts.joinToString(", ")
+    /** Category keywords matched against Overpass amenity/shop/tourism/leisure tags. */
+    private enum class PoiCategory(val keywords: Set<String>) {
+        ALL(emptySet()),
+        FOOD(setOf("restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "bakery", "food_court")),
+        TRANSIT(setOf("bus_station", "train_station", "subway_entrance", "taxi", "car_sharing", "bicycle_rental", "car_rental", "airport", "ferry_terminal")),
+        PHARMACY(setOf("pharmacy", "chemist")),
+        GROCERY(setOf("supermarket", "convenience", "grocery", "marketplace", "butcher", "greengrocer"));
+
+        fun matches(categoryTag: String?): Boolean = if (this == ALL) true else categoryTag?.lowercase() in keywords
     }
 
-    suspend fun getNearbyPois(latitude: Double, longitude: Double): Result<List<NearbyPoi>> =
-        withContext(Dispatchers.IO) {
-            try {
-                val query = "[out:json];node(around:500,$latitude,$longitude)[name];out body 20;"
-                val url = "https://overpass-api.de/api/interpreter"
+    /**
+     * Fetches named POIs within [radiusMeters] of the point via the Overpass API.
+     * Cancellable in the same way as [reverseGeocode].
+     *
+     * A larger candidate limit is fetched so results can be ranked locally by
+     * Haversine distance; the [limit] parameter is applied client-side after sorting,
+     * ensuring the displayed list is reliably the nearest POIs.
+     *
+     * [category] filters results to food, transit, pharmacy, or grocery POIs; "all" returns everything.
+     */
+    suspend fun getNearbyPois(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int = 500,
+        limit: Int = 20,
+        category: String = "all"
+    ): Result<List<NearbyPoi>> = withContext(Dispatchers.IO) {
+        require(radiusMeters in 50..10000) { "Radius must be between 50 and 10000 meters." }
+        require(limit in 1..100) { "Limit must be between 1 and 100." }
+        try {
+            val poiCategory = PoiCategory.valueOf(category.uppercase())
+            val typeFilter = when (poiCategory) {
+                PoiCategory.ALL -> "[name]"
+                else -> poiCategory.keywords.joinToString(separator = "") { kw ->
+                    "[\"$kw\"][name]"
+                }
+            }
+            val query = "[out:json];(node(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
+                "way(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
+                "relation(around:$radiusMeters,$latitude,$longitude)$typeFilter);out center ${limit * 5};"
 
-                val body = okhttp3.RequestBody.create(
-                    "application/x-www-form-urlencoded".toMediaType(),
-                    "data=" + java.net.URLEncoder.encode(query, "UTF-8")
-                )
+            val body = ("data=" + java.net.URLEncoder.encode(query, "UTF-8"))
+                .toRequestBody("application/x-www-form-urlencoded".toMediaType())
 
+            // Try primary Overpass endpoint first, fall back to the kumi mirror on
+            // network failure or HTTP 429/5xx (rate-limit / availability).
+            var lastError: Exception? = null
+            var responseBody: String? = null
+            for (url in OVERPASS_ENDPOINTS) {
+                currentCoroutineContext().ensureActive()
                 val request = Request.Builder()
                     .url(url)
                     .post(body)
                     .addHeader("User-Agent", "FindMe/1.0")
                     .build()
+                try {
+                    responseBody = executeCancellable(request) { response ->
+                        if (!response.isSuccessful) throw HttpStatusException(response.code)
+                        response.body?.string()
+                            ?: throw Exception("Overpass returned an empty response. Try again.")
+                    }
+                    break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: HttpStatusException) {
+                    lastError = e
+                    // Only retry on rate-limit / server errors; other codes are final.
+                    if (e.code != 429 && e.code !in 500..599) throw e
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            val bodyText = responseBody ?: throw lastError ?: Exception("Overpass request failed.")
 
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(
-                        Exception(ErrorMessages.forHttp(response.code, "Overpass"))
-                    )
+            val overpassResult = json.decodeFromString(OverpassResponse.serializer(), bodyText)
+
+            val pois = overpassResult.elements.mapNotNull { elem ->
+                val name = elem.tags["name"] ?: return@mapNotNull null
+                val categoryTag = elem.tags["amenity"] ?: elem.tags["shop"] ?: elem.tags["tourism"]
+                    ?: elem.tags["leisure"] ?: elem.tags["building"] ?: "poi"
+                if (!poiCategory.matches(categoryTag)) return@mapNotNull null
+                val lat = elem.lat ?: elem.center?.lat ?: return@mapNotNull null
+                val lon = elem.lon ?: elem.center?.lon ?: return@mapNotNull null
+                val dist = haversineMeters(latitude, longitude, lat, lon)
+                NearbyPoi(
+                    name = name,
+                    category = categoryTag.replaceFirstChar { it.uppercase() },
+                    latitude = lat,
+                    longitude = lon,
+                    distanceMeters = dist
+                )
+            }.sortedBy { it.distanceMeters }
+                .take(limit)
+
+            Result.success(pois)
+        } catch (e: HttpStatusException) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(Exception(ErrorMessages.forHttp(e.code, "Overpass")))
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(Exception(ErrorMessages.forThrowable(e)))
+        }
+    }
+
+    private fun buildAddressString(address: AddressInfo): String {
+        val parts = mutableListOf<String>()
+        address.houseNumber?.let { parts.add(it) }
+        address.road?.let { parts.add(it) }
+        address.suburb?.let { parts.add(it) }
+        address.city?.let { parts.add(it) }
+        address.town?.let { parts.add(it) }
+        address.county?.let { parts.add(it) }
+        address.state?.let { parts.add(it) }
+        address.postcode?.let { parts.add(it) }
+        address.country?.let { parts.add(it) }
+        return parts.joinToString(", ")
+    }
+
+    /**
+     * Executes [request] as a cancellable OkHttp call. When the enclosing
+     * coroutine is cancelled, [Call.cancel] is invoked; a cancelled coroutine
+     * awaiting this will resume with [kotlinx.coroutines.CancellationException].
+     */
+    private suspend fun <R> executeCancellable(request: Request, block: (Response) -> R): R =
+        suspendCancellableCoroutine { continuation ->
+            val call: Call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: Call, e: java.io.IOException) {
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(e)
+                    }
                 }
 
-                val responseBody = response.body?.string()
-                    ?: return@withContext Result.failure(Exception("Overpass returned an empty response. Try again."))
-                val overpassResult = json.decodeFromString(OverpassResponse.serializer(), responseBody)
-
-                val pois = overpassResult.elements.mapNotNull { elem ->
-                    val name = elem.tags["name"] ?: return@mapNotNull null
-                    val category = elem.tags["amenity"] ?: elem.tags["shop"] ?: elem.tags["tourism"] ?: elem.tags["leisure"] ?: "poi"
-                    val dist = haversineMeters(latitude, longitude, elem.lat, elem.lon)
-                    NearbyPoi(name = name, category = category.replaceFirstChar { it.uppercase() }, latitude = elem.lat, longitude = elem.lon, distanceMeters = dist)
-                }.sortedBy { it.distanceMeters }
-
-                Result.success(pois)
-            } catch (e: Exception) {
-                Result.failure(Exception(ErrorMessages.forThrowable(e)))
-            }
+                override fun onResponse(call: Call, response: Response) {
+                    if (!continuation.isActive) {
+                        response.close()
+                        return
+                    }
+                    try {
+                        val result = response.use { block(it) }
+                        if (continuation.isActive) {
+                            continuation.resume(result)
+                        }
+                    } catch (t: Throwable) {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(t)
+                        }
+                    }
+                }
+            })
         }
+
+    companion object {
+        val OVERPASS_ENDPOINTS = listOf(
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter"
+        )
+    }
+
+    private class HttpStatusException(val code: Int) : Exception("HTTP $code")
 }

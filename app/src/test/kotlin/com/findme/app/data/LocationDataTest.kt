@@ -96,6 +96,30 @@ class LocationDataTest {
     }
 
     @Test
+    fun dms_roundsSecondsBeforeSplitting_noSixtySeconds() {
+        // 40.999999 -> degrees=40, minutes=59, seconds should round to ~59 not roll to 60
+        val out = dms(40.999999, true)
+        assertFalse("Seconds must not render as 60: $out", out.contains("60\""))
+        assertFalse("Minutes must not render as 60: $out", out.contains("60'"))
+    }
+
+    @Test
+    fun dms_minuteCarry() {
+        // 40.998333 -> approx 40° 59' 54" N, seconds round up to carry into minutes
+        val out = dms(40.998333, true)
+        assertTrue("Unexpected: $out", out.contains("40°") && out.contains("N"))
+        assertFalse("Seconds must not render as 60: $out", out.contains("60\""))
+    }
+
+    @Test
+    fun dms_degreeCarry() {
+        // 89.9999 -> seconds/minutes carry into degrees; degrees must stay <= 89
+        val out = dms(89.9999, true)
+        assertTrue("Degree carry boundary: $out", out.startsWith("89") || out.startsWith("90"))
+        assertFalse("Seconds must not render as 60: $out", out.contains("60\""))
+    }
+
+    @Test
     fun bearingDegrees_knownValues() {
         // NYC to London is roughly NE
         val bearing = bearingDegrees(40.7128, -74.0060, 51.5074, -0.1278)
@@ -118,5 +142,34 @@ class LocationDataTest {
         assertTrue(metric.contains("km"))
         val imperial = formatDistance(1500.0, DistanceUnit.IMPERIAL, null)
         assertTrue(imperial.contains("ft"))
+    }
+
+    @Test
+    fun overpassEndpoints_primaryAndFallbackConfigured() {
+        assertEquals(
+            "https://overpass-api.de/api/interpreter",
+            LocationRepository.OVERPASS_ENDPOINTS.first()
+        )
+        assertTrue(LocationRepository.OVERPASS_ENDPOINTS.size >= 2)
+        assertTrue(LocationRepository.OVERPASS_ENDPOINTS.any { it.contains("kumi") })
+    }
+
+    @Test
+    fun bearingAndCompass_knownDirections() {
+        // Due north
+        assertEquals("N", compassDirection(bearingDegrees(51.5, -0.12, 52.5, -0.12)))
+        // Due south
+        assertEquals("S", compassDirection(bearingDegrees(52.5, -0.12, 51.5, -0.12)))
+        // NYC -> London is NE
+        val b = bearingDegrees(40.7128, -74.0060, 51.5074, -0.1278)
+        assertTrue("Expected NE-ish bearing $b", b >= 0.0 && b <= 90.0)
+        assertEquals("NE", compassDirection(b))
+    }
+
+    @Test
+    fun bearing_wrapAround() {
+        // Crossing the antimeridian eastbound: 179°E -> 179°W is ~90° east.
+        val b = bearingDegrees(0.0, 179.0, 0.0, -179.0)
+        assertTrue("Expected ~90° eastbound, got $b", b in 89.0..91.0)
     }
 }

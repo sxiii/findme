@@ -5,12 +5,12 @@ purpose, inputs, outputs, and error behavior.
 
 ## UI Layer — `com.findme.app.ui.components`
 
-### PlaceCard(placeInfo: PlaceInfo)
-**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, each row with a copy-to-clipboard button.
-**Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName.
+### PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {})
+**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, per-row copy buttons, share button, and bookmark button.
+**Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName; `onBookmarkSaved` callback.
 **Outputs:** Compose UI (no return value).
 **Errors:** None; copy actions are wrapped in `ClipboardManager.setPrimaryClip` which never throws on valid input.
-**Side effects:** Writes to system clipboard on copy button press.
+**Side effects:** Writes to system clipboard on copy button press, saves to `BookmarkStore` on bookmark tap.
 
 ### InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit)
 **Purpose:** Reusable row: label text, value text, trailing copy icon button.
@@ -48,6 +48,20 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Location permission denied → permission dialog; invalid coordinates → error card; API failures → error text.
 **Side effects:** Requests location permissions, calls Nominatim/Overpass/GeoHack over the network, launches map intents.
 
+### performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) [suspend, local to LocationScreen]
+**Purpose:** Fetch place info (reverse geocode), nearby POIs, and GeoHack provider links for the given coordinates, updating the place/nearby/GeoHack loading and error states.
+**Inputs:** latitude, longitude, forceReload flag (reserved for cache bypass).
+**Outputs:** None; results are written to screen state.
+**Errors:** Per-section failures are written to `placeError` / `nearbyError` / `geoHackError` and shown as error cards with Retry.
+**Side effects:** Network I/O via `LocationRepository` and `GeoHackPageExtractor`. Must be called from inside the `searchJob` coroutine so cancellation propagates.
+
+### performSearch(useGPS: Boolean = false, lat: Double? = null, lon: Double? = null, forceReload: Boolean = false, onDone: (() -> Unit)? = null) [local to LocationScreen]
+**Purpose:** Entry point for all searches. Cancels any in-flight `searchJob`, then either requests a GPS fix (`useGPS = true`) or searches the given coordinates / current location / manual input fields, delegating to `performSearchForCoordinates`.
+**Inputs:** optional GPS flag, optional explicit coordinates, forceReload flag, optional completion callback.
+**Outputs:** None; results are written to screen state.
+**Errors:** Manual-input parse failures set `placeError` and clear loading states.
+**Side effects:** Cancels the previous search job; on GPS success saves the coordinate to `LocationStore`. Tapping a bookmark in the Saved tab calls `performSearch(lat, lon)` and switches to the Location tab.
+
 ### requestLocationUpdate(context, scope, onLocation)
 **Purpose:** Fetch last known location via FusedLocationProviderClient; fall back to NYC (40.7128, -74.0060) on failure.
 **Inputs:** Android context, coroutine scope, location callback.
@@ -68,15 +82,15 @@ purpose, inputs, outputs, and error behavior.
 **Purpose:** Reverse-geocode coordinates via Nominatim OpenStreetMap.
 **Inputs:** latitude, longitude.
 **Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`.
-**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error.
-**Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`.
+**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout.
+**Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation. A small in-memory cache (`reverseCache`) holds results keyed by `(latitude, longitude)` so repeated lookups for the same coordinates (e.g. when only the POI radius/category changes) return instantly without re-hitting Nominatim.
 
-### LocationRepository.getNearbyPois(latitude, longitude): Result<List<NearbyPoi>>
-**Purpose:** Fetch nearby named POIs within 500m via Overpass API.
-**Inputs:** latitude, longitude.
+### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters, limit, category): Result<List<NearbyPoi>>
+**Purpose:** Fetch nearby named POIs within `radiusMeters` via the Overpass API, trying a mirror endpoint on failure. Results are ranked locally by Haversine distance and capped at `limit`.
+**Inputs:** latitude, longitude, optional radiusMeters (default 500, range 50..10000), limit (default 20, range 1..100), category filter (all/food/transit/pharmacy/grocery).
 **Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
-**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error.
-**Side effects:** HTTP POST to overpass-api.de/api/interpreter with `User-Agent: FindMe/1.0`.
+**Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout; invalid radius/limit rejected by `require`.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on failure, with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation.
 
 ### LocationRepository.calculateDistanceMeters(lat1, lon1, lat2, lon2): Double
 **Purpose:** Haversine great-circle distance in meters.
@@ -105,6 +119,77 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** Filtered provider link groups.
 **Errors:** None; malformed URLs are skipped.
 **Side effects:** None.
+
+### dms(coordinate: Double, isLatitude: Boolean): String
+**Purpose:** Format a single coordinate as degrees-minutes-seconds. Seconds are rounded before splitting so the value never rolls over to 60 seconds / 60 minutes.
+**Inputs:** coordinate value, `true` for latitude (N/S), `false` for longitude (E/W).
+**Outputs:** e.g. "40° 42′ 46″ N"
+**Errors:** None.
+**Side effects:** None.
+
+### GeoHackProviderReliability.reliabilityFor(host: String): String
+**Purpose:** Assign a reliability tag (High/Medium/Low) and source name to a GeoHack provider host.
+**Inputs:** provider host (e.g. "openstreetmap.org").
+**Outputs:** reliability label string.
+**Errors:** None; unknown hosts default to "Low".
+**Side effects:** None.
+
+### BookmarkStore.init(context: Context)
+**Purpose:** Initialize the DataStore-backed bookmark store with the application context.
+**Inputs:** Android context.
+**Outputs:** None.
+**Errors:** Throws IllegalStateException if save/load called before init.
+**Side effects:** Creates `findme_bookmarks` DataStore file.
+
+### BookmarkStore.saveBookmark(latitude: Double, longitude: Double, name: String?, category: String?)
+**Purpose:** Persist a bookmarked place/coordinate with optional name and category.
+**Inputs:** latitude, longitude, optional name, optional category.
+**Outputs:** None.
+**Errors:** None.
+**Side effects:** Writes to `findme_bookmarks` DataStore.
+
+### filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace>
+**Purpose:** Filter saved bookmarks by name, category, or coordinates, while keeping newest-first ordering.
+**Inputs:** bookmarks list and free-text query.
+**Outputs:** Filtered `List<BookmarkedPlace>`; blank query returns the full list sorted newest-first.
+**Errors:** None.
+**Side effects:** None.
+
+
+### LocationRepository.reverseGeocode(latitude, longitude): Result<PlaceInfo>
+**Purpose:** Reverse-geocode coordinates via Nominatim. Cancellable: if the calling coroutine is cancelled, the OkHttp call is cancelled via `coroutineContext` cancellation callback.
+**Inputs:** latitude, longitude.
+**Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`; cancellation throws `CancellationException` out of the enclosing coroutine.
+**Errors:** HTTP errors mapped via `ErrorMessages.forHttp`; transport errors via `ErrorMessages.forThrowable`.
+**Side effects:** HTTP GET to nominatim.openstreetmap.org. The OkHttp client has 10s connect and 20s read timeouts. The underlying OkHttp call is cancelled when the coroutine is cancelled.
+
+### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters: Int = 500, limit: Int = 20, category: String = "all"): Result<List<NearbyPoi>>
+**Purpose:** Fetch nearby named POIs within the given radius via Overpass API with mirror fallback. Cancellable like `reverseGeocode`. Uses a larger candidate limit so results are ranked locally by Haversine distance after fetch; the display limit is applied client-side.
+**Inputs:** latitude, longitude, optional radiusMeters (default 500), limit (default 20), category filter (all/food/transit/pharmacy/grocery).
+**Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
+**Errors:** Same mapping as `reverseGeocode`; invalid radius/limit rejected by `require`.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on network error or HTTP 429/5xx.
+
+### bearingDegrees(lat1, lon1, lat2, lon2): Double; compassDirection(degrees): String
+**Purpose:** Initial great-circle bearing from point 1 to point 2 (0..360°), and its 16-wind compass label (N, NE, E, …). Shown on each nearby POI row so users can orient themselves.
+**Inputs:** coordinate pairs, or a bearing in degrees.
+**Outputs:** bearing degrees; compass label string.
+**Errors:** None; assumes valid coordinates.
+**Side effects:** None.
+
+### formatDistance(meters: Double, unit: DistanceUnit): String
+**Purpose:** Format a distance for display honoring the selected unit.
+**Inputs:** distance in meters, `DistanceUnit.METRIC` or `DistanceUnit.IMPERIAL`.
+**Outputs:** e.g. "1.25 km" / "250 m", or "0.78 mi" / "820 ft".
+**Errors:** None.
+**Side effects:** None.
+
+### DistanceUnitToggle(selected: DistanceUnit, onSelect: (DistanceUnit) -> Unit)
+**Purpose:** Segmented toggle for Metric/Imperial distance units on the Location tab.
+**Inputs:** current selection and callback.
+**Outputs:** Compose UI.
+**Errors:** None.
+**Side effects:** Changes the distance unit used by `PoiRow` and share text.
 
 ## Data Classes
 

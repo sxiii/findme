@@ -3,6 +3,7 @@ package com.findme.app.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Serializable
 data class LocationCoordinates(
@@ -31,7 +32,10 @@ data class AddressInfo(
     val postcode: String? = null,
     val country: String? = null,
     @SerialName("country_code")
-    val countryCode: String? = null
+    val countryCode: String? = null,
+    /** Optional house number; present when Nominatim returns addressdetails=1. */
+    @SerialName("house_number")
+    val houseNumber: String? = null
 )
 
 data class PlaceInfo(
@@ -47,10 +51,17 @@ data class OverpassResponse(
 )
 
 @Serializable
+data class OverpassCenter(
+    val lat: Double = 0.0,
+    val lon: Double = 0.0
+)
+
+@Serializable
 data class OverpassElement(
     val id: Long,
-    val lat: Double,
-    val lon: Double,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val center: OverpassCenter? = null,
     val tags: Map<String, String> = emptyMap()
 )
 
@@ -99,18 +110,19 @@ fun compassDirection(degrees: Double): String {
     return dirs[idx]
 }
 
-/** Degrees-minutes-seconds string for a single coordinate. */
+/** Degrees-minutes-seconds string for a single coordinate. Seconds are rounded before splitting so the value never rolls over to 60 seconds / 60 minutes (e.g. no "59° 12′ 60″"). */
 fun dms(coordinate: Double, isLatitude: Boolean): String {
     val abs = kotlin.math.abs(coordinate)
-    val degrees = abs.toInt()
-    val minutesRaw = (abs - degrees) * 60.0
-    val minutes = minutesRaw.toInt()
-    val seconds = (minutesRaw - minutes) * 60.0
+    val totalSeconds = (abs * 3600.0).roundToInt()
+    val degrees = totalSeconds / 3600
+    val remainder = totalSeconds % 3600
+    val minutes = remainder / 60
+    val seconds = remainder % 60
     val hemisphere = when {
         isLatitude -> if (coordinate < 0) "S" else "N"
         else -> if (coordinate < 0) "W" else "E"
     }
-    return String.format(Locale.US, "%d° %d' %.0f\" %s", degrees, minutes, seconds, hemisphere)
+    return String.format(Locale.US, "%d° %d' %d\" %s", degrees, minutes, seconds, hemisphere)
 }
 
 enum class CoordinateFormat { DECIMAL, DMS }
@@ -137,3 +149,20 @@ fun formatDistance(meters: Double, unit: DistanceUnit, locale: java.util.Locale?
         }
     }
 }
+
+/** Filter bookmarks by name, category, or coordinates; empty query returns all items. */
+fun filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace> {
+    val normalized = query.trim().lowercase(Locale.US)
+    if (normalized.isBlank()) return bookmarks.sortedByDescending { it.savedAt }
+
+    return bookmarks
+        .filter { bookmark ->
+            buildString {
+                bookmark.name?.let { append(it).append(' ') }
+                bookmark.category?.let { append(it).append(' ') }
+                append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
+            }.lowercase(Locale.US).contains(normalized)
+        }
+        .sortedByDescending { it.savedAt }
+}
+
