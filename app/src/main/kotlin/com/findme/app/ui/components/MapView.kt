@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.findme.app.data.LocationCoordinates
+import com.findme.app.data.NearbyPoi
 
 enum class MapStyle(val label: String) {
     STANDARD("Standard"),
@@ -32,7 +34,9 @@ fun MapView(
     latitude: Double,
     longitude: Double,
     isDarkMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nearbyPois: List<NearbyPoi> = emptyList(),
+    focusCoordinates: LocationCoordinates? = null
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -87,13 +91,27 @@ fun MapView(
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
-                    val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
+                    val htmlContent = generateMapHtml(
+                        latitude = latitude,
+                        longitude = longitude,
+                        isDarkMode = isDarkMode,
+                        style = mapStyle,
+                        nearbyPois = nearbyPois,
+                        focusCoordinates = focusCoordinates
+                    )
                     tag = htmlContent
                     loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
             },
             update = { webView ->
-                val htmlContent = generateMapHtml(latitude, longitude, isDarkMode, mapStyle)
+                val htmlContent = generateMapHtml(
+                    latitude = latitude,
+                    longitude = longitude,
+                    isDarkMode = isDarkMode,
+                    style = mapStyle,
+                    nearbyPois = nearbyPois,
+                    focusCoordinates = focusCoordinates
+                )
                 // The reloadKey ensures the update block sees a different key, forcing a reload
                 // (we ignore the tag comparison and just reload if key changed)
                 if (webView.tag != htmlContent || reloadKey != 0) {
@@ -187,7 +205,9 @@ private fun generateMapHtml(
     latitude: Double,
     longitude: Double,
     isDarkMode: Boolean,
-    style: MapStyle
+    style: MapStyle,
+    nearbyPois: List<NearbyPoi> = emptyList(),
+    focusCoordinates: LocationCoordinates? = null
 ): String {
     val bgColor = "#121212"
     val darkTiles = style == MapStyle.DARK || (style == MapStyle.STANDARD && isDarkMode)
@@ -206,6 +226,10 @@ private fun generateMapHtml(
         "&copy; OpenStreetMap contributors"
     }
     val maxZoom = if (style == MapStyle.TOPO) 17 else 19
+    val centerLat = focusCoordinates?.latitude ?: latitude
+    val centerLon = focusCoordinates?.longitude ?: longitude
+    val centerZoom = if (focusCoordinates != null) 17 else 15
+    val poiMarkersJs = buildPoiMarkersJs(nearbyPois)
 
     return """
         <!DOCTYPE html>
@@ -267,7 +291,7 @@ private fun generateMapHtml(
                     console.error("JS_ERR: " + msg + " at " + (url || "inline") + ":" + line + ":" + col);
                 };
                 try {
-                    var map = L.map('map').setView([$latitude, $longitude], 15);
+                    var map = L.map('map').setView([$centerLat, $centerLon], $centerZoom);
 
                     var tileLayer = L.tileLayer('$tileUrl', {
                         attribution: '$attribution',
@@ -280,6 +304,7 @@ private fun generateMapHtml(
 
                     tileLayer.addTo(map);
                     L.marker([$latitude, $longitude]).addTo(map).bindPopup('Location: $latitude, $longitude');
+                    $poiMarkersJs
 
                     setTimeout(function() {
                         map.invalidateSize(true);
@@ -291,6 +316,24 @@ private fun generateMapHtml(
         </body>
         </html>
     """.trimIndent()
+}
+
+private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
+    if (pois.isEmpty()) return ""
+    return pois.joinToString("\n") { poi ->
+        val escapedName = poi.name
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", " ")
+            .replace("\r", " ")
+        val escapedCategory = poi.category
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", " ")
+        val lat = poi.latitude
+        val lon = poi.longitude
+        "L.marker([$lat, $lon], { title: '$escapedName' }).addTo(map).bindPopup('<strong>$escapedName</strong><br/>$escapedCategory<br/>$lat, $lon');"
+    }
 }
 
 private fun openInBrowser(context: Context, lat: Double, lon: Double) {

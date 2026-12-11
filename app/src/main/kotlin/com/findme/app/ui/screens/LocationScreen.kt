@@ -81,6 +81,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var nearbyPois by remember { mutableStateOf<List<NearbyPoi>>(emptyList()) }
     var isPlaceLoading by remember { mutableStateOf(false) }
     var isNearbyLoading by remember { mutableStateOf(false) }
+    var focusCoordinates by remember { mutableStateOf<LocationCoordinates?>(null) }
     var placeError by remember { mutableStateOf<String?>(null) }
     var nearbyError by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember { mutableStateOf(false) }
@@ -373,7 +374,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                             isDarkMode = isDarkMode,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .requiredHeight(300.dp)
+                                .requiredHeight(300.dp),
+                            nearbyPois = nearbyPois,
+                            focusCoordinates = focusCoordinates
                         )
 
                         val nearbyCategories = listOf(
@@ -456,6 +459,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             originLatitude = originLat,
                                             originLongitude = originLon,
                                             onPoiClick = {
+                                                focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
                                                 runCatching {
                                                     val gmmIntentUri = Uri.parse("geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})")
                                                     val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
