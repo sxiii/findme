@@ -30,8 +30,11 @@
 - [x] **Reverse-geocode cache**: cache the last reverse-geocode result per coordinate pair to avoid re-hitting Nominatim on radius/category chip changes.
 
 ## Suggested next improvements
-- [ ] **Merge feature branch to main**: `feat/improvements-dms-nearby-categories` is 8+ commits ahead of `origin/main`; open a PR so CI/APK builds pick up the work.
-- [ ] **Saved-tab tap triggers search**: tapping a bookmark currently only fills the coordinate fields; trigger `performSearch` directly.
-- [ ] **Deduplicate Overpass results**: node, way, and relation queries can return the same physical place multiple times; deduplicate by name and coordinates before displaying.
-- [ ] **Bounded LRU cache**: reverse-geocode cache is currently unbounded; add a bounded LRU policy (e.g., 100 entries) to prevent memory growth.
-- [ ] **Update IMPROVEMENTS.md**: mark all completed items as [x] to keep the plan in sync with reality.
+- [x] **Merge feature branch to main**: both `feat/improvements-dms-nearby-categories` (#1) and `feat/cron-improvements` (#2) are merged into `origin/main`; CI green at commit `a121034`.
+- [x] **Saved-tab tap triggers search**: tapping a bookmark now calls `performSearch(lat, lon)` directly and switches to the Location tab.
+- [x] **Deduplicate Overpass results**: `distinctBy { Triple(name, latitude, longitude) }` removes duplicate node/way/relation entries before sorting and capping.
+- [x] **Bounded LRU cache**: reverse-geocode cache is a 100-entry access-ordered `LinkedHashMap` with `removeEldestEntry`.
+- [x] **Update IMPROVEMENTS.md**: all completed items marked `[x]`; plan in sync with code.
+- [x] **Search history / recent searches**: `SearchHistoryStore` persists up to 10 recent searches (newest first) in DataStore; `performSearch` records each explicit-coordinate search; `SearchHistoryStore.init(context)` wired into LocationScreen.
+- [ ] **POI re-center map**: tapping a nearby POI only opens an external map app; add an option to re-center the in-app Leaflet map on the tapped POI.
+- [ ] **Map POI markers**: the map shows only the searched location marker; render nearby POIs as markers so users can see them spatially.

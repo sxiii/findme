@@ -203,4 +203,6 @@ purpose, inputs, outputs, and error behavior.
 | `OverpassResponse` | elements: List<OverpassElement> |
 | `OverpassElement` | id: Long, lat: Double, lon: Double, tags: Map<String,String> |
 | `GeoHackPageLink` | label: String, url: String |
-| `GeoHackProviderLinks` | provider: String, map: List<GeoHackPageLink>, satellite: List<GeoHackPageLink>, other: List<GeoHackPageLink> |
+| `GeoHackProviderLinks` | provider: String, map: List<GeoHackPageLink>, satellite: List<GeoHackPageLink>, other: List<GeoHackPageLink>, reliability: GeoHackReliability, sourceName: String |
+| `SearchHistoryEntry` | latitude: Double, longitude: Double, searchedAt: Long |
+| `SearchHistoryStore` | init(context), saveSearch(latitude, longitude), loadSearchHistory(), clearSearchHistory(), addSearchEntry(existing, entry, max) |

@@ -49,6 +49,7 @@ import com.findme.app.data.GeoHackReliability
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.LocationRepository
 import com.findme.app.data.LocationStore
+import com.findme.app.data.SearchHistoryStore
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.PlaceInfo
 import com.findme.app.data.BookmarkStore
@@ -180,6 +181,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         latInput = String.format(Locale.US, "%.6f", targetLat)
                         lonInput = String.format(Locale.US, "%.6f", targetLon)
                         LocationStore.saveLastLocation(targetLat, targetLon)
+                        SearchHistoryStore.saveSearch(targetLat, targetLon)
                     }
                     // Use provided or current location
                     performSearchForCoordinates(targetLat, targetLon, forceReload)
@@ -229,6 +231,7 @@ fun LocationScreen(isDarkMode: Boolean) {
             performSearch(lat = lat, lon = lon)
         }
         BookmarkStore.init(context)
+        SearchHistoryStore.init(context)
         // initial load
         bookmarks = BookmarkStore.loadBookmarks()
     }
