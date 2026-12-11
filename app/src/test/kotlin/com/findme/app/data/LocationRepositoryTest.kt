@@ -74,4 +74,25 @@ class LocationRepositoryTest {
     fun testErrorMessagesValidationSuccess() {
         assertNull(ErrorMessages.validateCoordinates("59.9139", "10.7522"))
     }
+
+    @Test
+    fun testErrorMessagesValidateCoordinates_invalidLatitude_rejects() {
+        assertTrue(ErrorMessages.validateCoordinates("abc", "123")?.contains("must be a number") == true)
+        assertTrue(ErrorMessages.validateCoordinates("91", "0")?.contains("between -90 and 90") == true)
+        assertTrue(ErrorMessages.validateCoordinates("-91", "0")?.contains("between -90 and 90") == true)
+    }
+
+    @Test
+    fun testErrorMessagesValidateCoordinates_invalidLongitude_rejects() {
+        assertTrue(ErrorMessages.validateCoordinates("0", "xyz")?.contains("must be a number") == true)
+        assertTrue(ErrorMessages.validateCoordinates("0", "181")?.contains("between -180 and 180") == true)
+        assertTrue(ErrorMessages.validateCoordinates("0", "-181")?.contains("between -180 and 180") == true)
+    }
+
+    @Test
+    fun testErrorMessagesValidateCoordinates_boundaryValues_accepted() {
+        assertNull(ErrorMessages.validateCoordinates("-90", "-180"))
+        assertNull(ErrorMessages.validateCoordinates("90", "180"))
+        assertNull(ErrorMessages.validateCoordinates("0", "0"))
+    }
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.findme.app.data.ErrorMessages
 import com.findme.app.data.GeoHackPageExtractor
 import com.findme.app.data.GeoHackProviderLinks
 import com.findme.app.data.GeoHackReliability
@@ -50,6 +51,7 @@ import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.LocationRepository
 import com.findme.app.data.LocationStore
 import com.findme.app.data.SearchHistoryStore
+import com.findme.app.data.SearchHistoryEntry
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.PlaceInfo
 import com.findme.app.data.BookmarkStore
@@ -99,6 +101,8 @@ fun LocationScreen(isDarkMode: Boolean) {
     var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
+
+    var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
 
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Location & Map", "GeoHack DB", "Saved")
@@ -183,6 +187,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         lonInput = String.format(Locale.US, "%.6f", targetLon)
                         LocationStore.saveLastLocation(targetLat, targetLon)
                         SearchHistoryStore.saveSearch(targetLat, targetLon)
+                        recentSearches = SearchHistoryStore.loadSearchHistory()
                     }
                     // Use provided or current location
                     performSearchForCoordinates(targetLat, targetLon, forceReload)
@@ -235,6 +240,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         SearchHistoryStore.init(context)
         // initial load
         bookmarks = BookmarkStore.loadBookmarks()
+        recentSearches = SearchHistoryStore.loadSearchHistory()
     }
 
     Column(
@@ -312,23 +318,65 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                             Button(
                                 onClick = {
-                                    try {
-                                        val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude")
-                                        val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude")
-                                        require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
-                                        require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
-                                        performSearch(lat = lat, lon = lon)
-                                    } catch (e: Exception) {
-                                        placeError = e.message ?: "Invalid coordinates"
+                                    val validationError = ErrorMessages.validateCoordinates(latInput, lonInput)
+                                    if (validationError != null) {
+                                        placeError = validationError
                                         nearbyError = null
                                         isPlaceLoading = false
                                         isNearbyLoading = false
+                                    } else {
+                                        val lat = latInput.toDoubleOrNull()
+                                        val lon = lonInput.toDoubleOrNull()
+                                        if (lat != null && lon != null) {
+                                            performSearch(lat = lat, lon = lon)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !isPlaceLoading && !isNearbyLoading
                             ) {
                                 Text("Search Coordinates & Load POIs")
+                            }
+                        }
+                    }
+
+                    // Recent Searches — tap a chip to re-search those coordinates.
+                    if (recentSearches.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "Recent Searches",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    recentSearches.forEach { entry ->
+                                        val lat = String.format(Locale.US, "%.6f", entry.latitude)
+                                        val lon = String.format(Locale.US, "%.6f", entry.longitude)
+                                        val label = "$lat, $lon"
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                latInput = lat
+                                                lonInput = lon
+                                                performSearch(lat = entry.latitude, lon = entry.longitude)
+                                            },
+                                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -556,11 +604,14 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         isGeoHackLoading = true
                                         geoHackError = null
                                         try {
-                                            val lat = latInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid latitude value")
-                                            val lon = lonInput.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid longitude value")
-                                            require(lat in -90.0..90.0) { "Latitude must be between -90 and 90 degrees." }
-                                            require(lon in -180.0..180.0) { "Longitude must be between -180 and 180 degrees." }
-                                            geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+                                            val validationError = ErrorMessages.validateCoordinates(latInput, lonInput)
+                                            if (validationError != null) {
+                                                geoHackError = validationError
+                                            } else {
+                                                val lat = latInput.toDoubleOrNull()!!
+                                                val lon = lonInput.toDoubleOrNull()!!
+                                                geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+                                            }
                                         } catch (e: Exception) {
                                             geoHackError = e.message ?: "Failed to fetch GeoHack DB"
                                         } finally {

@@ -36,5 +36,7 @@
 - [x] **Bounded LRU cache**: reverse-geocode cache is a 100-entry access-ordered `LinkedHashMap` with `removeEldestEntry`.
 - [x] **Update IMPROVEMENTS.md**: all completed items marked `[x]`; plan in sync with code.
 - [x] **Search history / recent searches**: `SearchHistoryStore` persists up to 10 recent searches (newest first) in DataStore; `performSearch` records each explicit-coordinate search; `SearchHistoryStore.init(context)` wired into LocationScreen.
-- [ ] **POI re-center map**: tapping a nearby POI only opens an external map app; add an option to re-center the in-app Leaflet map on the tapped POI.
-- [ ] **Map POI markers**: the map shows only the searched location marker; render nearby POIs as markers so users can see them spatially.
+- [x] **POI re-center map**: tapping a nearby POI only opens an external map app; add an option to re-center the in-app Leaflet map on the tapped POI.
+- [x] **Map POI markers**: the map shows only the searched location marker; render nearby POIs as markers so users can see them spatially.
+- [x] **Recent Searches UI**: horizontal chip row under manual search shows up-to-10 recent searches; tapping a chip re-searches those coordinates.
+- [x] **Centralized coordinate validation**: manual search and GeoHack tab both route input validation through `ErrorMessages.validateCoordinates` instead of inline `require`/`toDoubleOrNull` checks.
