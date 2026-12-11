@@ -38,8 +38,16 @@ class LocationRepository {
      * Note: cancellation is intentionally NOT converted into a [Result]
      * failure — cancelling the enclosing coroutine cancels this call.
      */
+    // Simple in-memory cache for reverse geocode results
+    private val reverseCache = mutableMapOf<Pair<Double, Double>, PlaceInfo>()
+
     suspend fun reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo> =
         withContext(Dispatchers.IO) {
+            // Return cached result when only radius/category changed and coordinates
+            // stay the same — avoids re-hitting Nominatim for identical lookups.
+            val key = Pair(latitude, longitude)
+            reverseCache[key]?.let { return@withContext Result.success(it) }
+
             try {
                 val url = "https://nominatim.openstreetmap.org/reverse?format=json" +
                     "&lat=$latitude&lon=$longitude&addressdetails=1"
@@ -65,7 +73,8 @@ class LocationRepository {
                         description = result.displayName,
                         displayName = result.displayName
                     )
-                )
+                ).also { reverseCache[key] = it.getOrThrow() }
+
             } catch (e: HttpStatusException) {
                 currentCoroutineContext().ensureActive()
                 Result.failure(Exception(ErrorMessages.forHttp(e.code, "OpenStreetMap")))

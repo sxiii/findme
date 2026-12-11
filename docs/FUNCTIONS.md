@@ -83,7 +83,7 @@ purpose, inputs, outputs, and error behavior.
 **Inputs:** latitude, longitude.
 **Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`.
 **Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout.
-**Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation.
+**Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation. A small in-memory cache (`reverseCache`) holds results keyed by `(latitude, longitude)` so repeated lookups for the same coordinates (e.g. when only the POI radius/category changes) return instantly without re-hitting Nominatim.
 
 ### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters, limit, category): Result<List<NearbyPoi>>
 **Purpose:** Fetch nearby named POIs within `radiusMeters` via the Overpass API, trying a mirror endpoint on failure. Results are ranked locally by Haversine distance and capped at `limit`.

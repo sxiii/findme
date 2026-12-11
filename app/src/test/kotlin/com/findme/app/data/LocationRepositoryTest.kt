@@ -10,6 +10,8 @@ import org.junit.Before
 import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
+import com.findme.app.data.LocationCoordinates
+import com.findme.app.data.PlaceInfo
 
 class LocationRepositoryTest {
     private lateinit var server: MockWebServer
@@ -43,5 +45,33 @@ class LocationRepositoryTest {
     fun testErrorMessagesForInvalidCoordinates() {
         val error = ErrorMessages.validateCoordinates("abc", "123")
         assertTrue(error?.contains("Latitude must be a number") == true)
+    }
+
+    @Test
+    fun testReverseGeocodeCacheReturnsCachedValue() {
+        // Verify the in-memory cache returns the same PlaceInfo object for repeated calls
+        // with identical coordinates, avoiding a second network hit.
+        val info = PlaceInfo(
+            coordinates = LocationCoordinates(40.7128, -74.0060),
+            address = "Test Street",
+            description = "Test Place",
+            displayName = "Test Place"
+        )
+        // Use reflection to inject into the private cache, then call reverseGeocode directly
+        // and confirm it short-circuits without touching the network.
+        repository::class.java.getDeclaredField("reverseCache").apply {
+            isAccessible = true
+            val cache = this.get(repository) as MutableMap<Pair<Double, Double>, PlaceInfo>
+            cache[Pair(40.7128, -74.0060)] = info
+        }
+
+        val result = runBlocking { repository.reverseGeocode(40.7128, -74.0060) }
+        assertTrue(result.isSuccess)
+        assertEquals(info.displayName, result.getOrThrow().displayName)
+    }
+
+    @Test
+    fun testErrorMessagesValidationSuccess() {
+        assertNull(ErrorMessages.validateCoordinates("59.9139", "10.7522"))
     }
 }
