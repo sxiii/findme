@@ -48,6 +48,20 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Location permission denied → permission dialog; invalid coordinates → error card; API failures → error text.
 **Side effects:** Requests location permissions, calls Nominatim/Overpass/GeoHack over the network, launches map intents.
 
+### performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) [suspend, local to LocationScreen]
+**Purpose:** Fetch place info (reverse geocode), nearby POIs, and GeoHack provider links for the given coordinates, updating the place/nearby/GeoHack loading and error states.
+**Inputs:** latitude, longitude, forceReload flag (reserved for cache bypass).
+**Outputs:** None; results are written to screen state.
+**Errors:** Per-section failures are written to `placeError` / `nearbyError` / `geoHackError` and shown as error cards with Retry.
+**Side effects:** Network I/O via `LocationRepository` and `GeoHackPageExtractor`. Must be called from inside the `searchJob` coroutine so cancellation propagates.
+
+### performSearch(useGPS: Boolean = false, lat: Double? = null, lon: Double? = null, forceReload: Boolean = false, onDone: (() -> Unit)? = null) [local to LocationScreen]
+**Purpose:** Entry point for all searches. Cancels any in-flight `searchJob`, then either requests a GPS fix (`useGPS = true`) or searches the given coordinates / current location / manual input fields, delegating to `performSearchForCoordinates`.
+**Inputs:** optional GPS flag, optional explicit coordinates, forceReload flag, optional completion callback.
+**Outputs:** None; results are written to screen state.
+**Errors:** Manual-input parse failures set `placeError` and clear loading states.
+**Side effects:** Cancels the previous search job; on GPS success saves the coordinate to `LocationStore`. Tapping a bookmark in the Saved tab calls `performSearch(lat, lon)` and switches to the Location tab.
+
 ### requestLocationUpdate(context, scope, onLocation)
 **Purpose:** Fetch last known location via FusedLocationProviderClient; fall back to NYC (40.7128, -74.0060) on failure.
 **Inputs:** Android context, coroutine scope, location callback.

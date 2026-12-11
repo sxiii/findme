@@ -1,5 +1,6 @@
 package com.findme.app.ui.components
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.ConsoleMessage
@@ -99,8 +100,7 @@ fun MapView(
                     webView.tag = htmlContent
                     webView.loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
-            },
-            key = reloadKey // Force recomposition when reloadKey changes
+            }
         )
 
         errorMessage?.let { err ->

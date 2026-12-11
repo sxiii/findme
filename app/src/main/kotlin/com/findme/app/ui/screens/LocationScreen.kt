@@ -101,14 +101,44 @@ fun LocationScreen(isDarkMode: Boolean) {
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Location & Map", "GeoHack DB", "Saved")
 
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        permissionGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (permissionGranted) {
-            performSearch(useGPS = true, forceReload = true)
+    /**
+     * Performs the actual place info, nearby POIs, and GeoHack fetch for the given coordinates.
+     * Runs in the caller's coroutine context (should be inside `searchJob`).
+     */
+    suspend fun performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) {
+        // Reset states
+        isPlaceLoading = true
+        isNearbyLoading = true
+        isGeoHackLoading = true
+        placeError = null
+        nearbyError = null
+        geoHackError = null
+
+        // Fetch place info
+        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+            if (info != null) {
+                placeInfo = info
+            } else {
+                placeError = err
+            }
+            isPlaceLoading = false
         }
+
+        // Fetch nearby POIs
+        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
+            nearbyPois = pois
+        }.onFailure { err ->
+            nearbyError = err.message ?: "Failed to load nearby places"
+        }
+        isNearbyLoading = false
+
+        // Fetch GeoHack providers
+        runCatching {
+            geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+        }.onFailure { err ->
+            geoHackError = err.message ?: "Failed to fetch GeoHack DB"
+        }
+        isGeoHackLoading = false
     }
 
     /**
@@ -163,44 +193,14 @@ fun LocationScreen(isDarkMode: Boolean) {
         }
     }
 
-    /**
-     * Performs the actual place info, nearby POIs, and GeoHack fetch for the given coordinates.
-     * Runs in the caller's coroutine context (should be inside `searchJob`).
-     */
-    suspend fun performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) {
-        // Reset states
-        isPlaceLoading = true
-        isNearbyLoading = true
-        isGeoHackLoading = true
-        placeError = null
-        nearbyError = null
-        geoHackError = null
-
-        // Fetch place info
-        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
-            if (info != null) {
-                placeInfo = info
-            } else {
-                placeError = err
-            }
-            isPlaceLoading = false
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        permissionGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (permissionGranted) {
+            performSearch(useGPS = true, forceReload = true)
         }
-
-        // Fetch nearby POIs
-        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-            nearbyPois = pois
-        }.onFailure { err ->
-            nearbyError = err.message ?: "Failed to load nearby places"
-        }
-        isNearbyLoading = false
-
-        // Fetch GeoHack providers
-        runCatching {
-            geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
-        }.onFailure { err ->
-            geoHackError = err.message ?: "Failed to fetch GeoHack DB"
-        }
-        isGeoHackLoading = false
     }
 
     LaunchedEffect(Unit) {
@@ -700,11 +700,12 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     bookmark = bookmark,
                                     context = context,
                                     onBookmarkClick = {
-                                        // Set coordinates and switch to Location tab? Or just open map?
+                                        // Fill fields, switch to Location tab, and search immediately.
                                         latInput = String.format(Locale.US, "%.6f", bookmark.latitude)
                                         lonInput = String.format(Locale.US, "%.6f", bookmark.longitude)
-                                        selectedTab = 0 // switch to Location tab to show
-                                        // Optionally trigger search? We'll just set coords; user can click search.
+                                        location = LocationCoordinates(bookmark.latitude, bookmark.longitude)
+                                        selectedTab = 0
+                                        performSearch(lat = bookmark.latitude, lon = bookmark.longitude)
                                     },
                                     onCopyCoordinates = {
                                         val coords = "${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}"
