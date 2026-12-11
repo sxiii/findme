@@ -171,6 +171,16 @@ fun LocationScreen(isDarkMode: Boolean) {
                 val targetLat = lat ?: location?.latitude
                 val targetLon = lon ?: location?.longitude
                 if (targetLat != null && targetLon != null) {
+                    // When explicit coordinates are supplied (manual input, bookmark tap,
+                    // launch restore), keep the shared `location` state in sync so
+                    // radius/category chip changes always use the coordinates currently
+                    // displayed instead of a stale previous location.
+                    if (lat != null && lon != null) {
+                        location = LocationCoordinates(targetLat, targetLon)
+                        latInput = String.format(Locale.US, "%.6f", targetLat)
+                        lonInput = String.format(Locale.US, "%.6f", targetLon)
+                        LocationStore.saveLastLocation(targetLat, targetLon)
+                    }
                     // Use provided or current location
                     performSearchForCoordinates(targetLat, targetLon, forceReload)
                 } else {

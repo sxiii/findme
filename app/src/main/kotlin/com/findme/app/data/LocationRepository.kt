@@ -38,8 +38,17 @@ class LocationRepository {
      * Note: cancellation is intentionally NOT converted into a [Result]
      * failure — cancelling the enclosing coroutine cancels this call.
      */
-    // Simple in-memory cache for reverse geocode results
-    private val reverseCache = mutableMapOf<Pair<Double, Double>, PlaceInfo>()
+    // Bounded in-memory cache for reverse geocode results (max 100 entries, access-ordered LRU).
+    // Keeps repeated lookups for identical coordinates (e.g. radius/category chip changes)
+    // from re-hitting Nominatim, while preventing unbounded memory growth.
+    private val reverseCache: MutableMap<Pair<Double, Double>, PlaceInfo> =
+        object : java.util.LinkedHashMap<Pair<Double, Double>, PlaceInfo>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: Map.Entry<Pair<Double, Double>, PlaceInfo>
+            ): Boolean {
+                return size > 100
+            }
+        }
 
     suspend fun reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo> =
         withContext(Dispatchers.IO) {
@@ -177,7 +186,8 @@ class LocationRepository {
                     longitude = lon,
                     distanceMeters = dist
                 )
-            }.sortedBy { it.distanceMeters }
+            }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
+                .sortedBy { it.distanceMeters }
                 .take(limit)
 
             Result.success(pois)
