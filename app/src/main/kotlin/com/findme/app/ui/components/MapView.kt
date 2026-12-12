@@ -177,32 +177,33 @@ fun MapView(
 
         SmallFloatingActionButton(
             onClick = {
-                val mapUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(Location)")
-                val mapIntent = Intent(Intent.ACTION_VIEW, mapUri)
-                val canStartMapIntent = mapIntent.resolveActivity(context.packageManager) != null
-                if (canStartMapIntent) {
+                val coordinates = focusCoordinates ?: LocationCoordinates(latitude, longitude)
+                val mapUri = Uri.parse("geo:${coordinates.latitude},${coordinates.longitude}?q=${coordinates.latitude},${coordinates.longitude}(Location)")
+                val mapIntent = Intent(Intent.ACTION_VIEW, mapUri).apply {
+                    setPackage("com.google.android.apps.maps")
+                }
+                val canLaunchMap = mapIntent.resolveActivity(context.packageManager) != null
+                if (canLaunchMap) {
                     try {
                         context.startActivity(mapIntent)
                     } catch (e: Exception) {
-                        openInBrowser(context, latitude, longitude)
+                        openInBrowser(context, coordinates.latitude, coordinates.longitude)
                     }
                 } else {
-                    openInBrowser(context, latitude, longitude)
+                    openInBrowser(context, coordinates.latitude, coordinates.longitude)
                 }
             },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            contentColor = MaterialTheme.onPrimaryContainer
         ) {
             Icon(
                 imageVector = Icons.Filled.OpenInNew,
                 contentDescription = "Open in Maps"
             )
         }
-    }
-}
 
 private fun generateMapHtml(
     latitude: Double,
