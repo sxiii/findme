@@ -325,15 +325,15 @@ private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
     if (pois.isEmpty()) return ""
     return pois.joinToString("\n") { poi ->
         val escapedName = poi.name
-            .replace("\\\\", "\\\\\\\\")  // backslash -> double backslash
+            .replace("\\", "\\\\")  // backslash -> double backslash
             .replace("&", "&amp;")  // &
-            .replace("<", "&lt;")  // <
-            .replace(">", "&gt;")  // >
-            .replace("'", "\\'")  // ' -> escape in JS string
+            .replace("<", "&lt;")   // <
+            .replace(">", "&gt;")   // >
+            .replace("'", "\\'")   // ' -> escape in JS string
             .replace("\n", " ")
             .replace("\r", " ")
         val escapedCategory = poi.category
-            .replace("\\\\", "\\\\\\\")
+            .replace("\\", "\\\\")
             .replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")

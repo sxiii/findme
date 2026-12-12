@@ -71,6 +71,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private val MIN_TOUCH_TARGET = 48.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationScreen(isDarkMode: Boolean) {
@@ -160,6 +162,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         lat: Double? = null,
         lon: Double? = null,
         forceReload: Boolean = false,
+        recordHistory: Boolean = true,
         onDone: (() -> Unit)? = null
     ) {
         searchJob?.cancel()
@@ -188,7 +191,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         latInput = String.format(Locale.US, "%.6f", targetLat)
                         lonInput = String.format(Locale.US, "%.6f", targetLon)
                         LocationStore.saveLastLocation(targetLat, targetLon)
-                        SearchHistoryStore.saveSearch(targetLat, targetLon)
+                        if (recordHistory) SearchHistoryStore.saveSearch(targetLat, targetLon)
                         recentSearches = SearchHistoryStore.loadSearchHistory()
                     }
                     // Use provided or current location
@@ -466,7 +469,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 nearbyRadius = radius
                                                 val current = location
                                                 if (current != null) {
-                                                    performSearch(lat = current.latitude, lon = current.longitude)
+                                                    performSearch(
+                                                        lat = current.latitude,
+                                                        lon = current.longitude,
+                                                        recordHistory = false
+                                                    )
                                                 }
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
@@ -485,7 +492,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 nearbyCategory = value
                                                 val current = location
                                                 if (current != null) {
-                                                    performSearch(lat = current.latitude, lon = current.longitude)
+                                                    performSearch(
+                                                        lat = current.latitude,
+                                                        lon = current.longitude,
+                                                        recordHistory = false
+                                                    )
                                                 }
                                             },
                                             label = { Text(label) }
@@ -509,18 +520,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             originLatitude = originLat,
                                             originLongitude = originLon,
                                             onPoiClick = {
-                                                focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
-                                                runCatching {
-                                                    val gmmIntentUri = Uri.parse("geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})")
-                                                    val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
-                                                        setPackage("com.google.android.apps.maps")
-                                                    }
-                                                    context.startActivity(mapIntent)
-                                                }.onFailure {
-                                                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"))
-                                                    context.startActivity(browserIntent)
-                                                }
-                                            },
+                                        // Re-center the in-app map on the tapped POI.
+                                        // External maps open only via the dedicated map-open action.
+                                        focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
+                                    },
                                             onCopyCoordinates = {
                                                 val clip = ClipData.newPlainText(
                                                     "Coordinates ${poi.name}",
@@ -1024,13 +1027,13 @@ private fun BookmarkRow(
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
-        IconButton(onClick = onCopyCoordinates, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = onCopyCoordinates, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy coordinates", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
-        IconButton(onClick = onShare, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = onShare, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
             Icon(Icons.Filled.Share, contentDescription = "Share bookmark", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
             Icon(Icons.Filled.Delete, contentDescription = "Delete bookmark", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
         }
     }
@@ -1126,7 +1129,7 @@ private fun PoiRow(
         ) {
             IconButton(
                 onClick = onBookmarkPoi,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(MIN_TOUCH_TARGET)
             ) {
                 Icon(
                     imageVector = Icons.Filled.BookmarkBorder,
@@ -1137,7 +1140,7 @@ private fun PoiRow(
             }
             IconButton(
                 onClick = onCopyCoordinates,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(MIN_TOUCH_TARGET)
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
@@ -1148,7 +1151,7 @@ private fun PoiRow(
             }
             IconButton(
                 onClick = onSharePoi,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(MIN_TOUCH_TARGET)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Share,

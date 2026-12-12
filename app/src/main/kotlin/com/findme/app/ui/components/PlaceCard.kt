@@ -4,12 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -25,6 +27,8 @@ import com.findme.app.data.CoordinateFormat
 import com.findme.app.data.PlaceInfo
 import com.findme.app.data.formatCoordinate
 import java.util.Locale
+
+private val MIN_TOUCH_TARGET = 48.dp
 
 @Composable
 fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
@@ -85,7 +89,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                             onBookmarkSaved()
                         }
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(MIN_TOUCH_TARGET)
                 ) {
                     Icon(
                         Icons.Filled.BookmarkBorder,
@@ -108,11 +112,37 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                         }
                         context.startActivity(Intent.createChooser(intent, "Share place"))
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(MIN_TOUCH_TARGET)
                 ) {
                     Icon(
                         Icons.Filled.Share,
                         contentDescription = "Share place",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val gmmIntentUri = Uri.parse("geo:${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}?q=${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}(${placeInfo.displayName})")
+                        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
+                            setPackage("com.google.android.apps.maps")
+                        }
+                        val canLaunchMap = mapIntent.resolveActivity(context.packageManager) != null
+                        if (canLaunchMap) {
+                            try {
+                                context.startActivity(mapIntent)
+                            } catch (e: Exception) {
+                                openInBrowser(context, placeInfo.coordinates.latitude, placeInfo.coordinates.longitude)
+                            }
+                        } else {
+                            openInBrowser(context, placeInfo.coordinates.latitude, placeInfo.coordinates.longitude)
+                        }
+                    },
+                    modifier = Modifier.size(MIN_TOUCH_TARGET)
+                ) {
+                    Icon(
+                        Icons.Filled.OpenInNew,
+                        contentDescription = "Open place in external maps",
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -170,6 +200,12 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
     }
 }
 
+private fun openInBrowser(context: Context, lat: Double, lon: Double) {
+    val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
+    val browserIntent = Intent(Intent.ACTION_VIEW, uri)
+    context.startActivity(browserIntent)
+}
+
 @Composable
 fun InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit) {
     Row(
@@ -193,7 +229,7 @@ fun InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit) {
         }
         IconButton(
             onClick = onCopy,
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier.size(MIN_TOUCH_TARGET)
         ) {
             Icon(
                 Icons.Filled.ContentCopy,

@@ -6,11 +6,12 @@ purpose, inputs, outputs, and error behavior.
 ## UI Layer — `com.findme.app.ui.components`
 
 ### PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {})
-**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, per-row copy buttons, share button, and bookmark button.
+**Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, per-row copy buttons, share button, bookmark button, and an "Open in external maps" button that opens the place in Google Maps or falls back to OpenStreetMap in a browser.
 **Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName; `onBookmarkSaved` callback.
 **Outputs:** Compose UI (no return value).
-**Errors:** None; copy actions are wrapped in `ClipboardManager.setPrimaryClip` which never throws on valid input.
-**Side effects:** Writes to system clipboard on copy button press, saves to `BookmarkStore` on bookmark tap.
+**Errors:** None; copy actions are wrapped in `ClipboardManager.setPrimaryClip` which never throws on valid input; map intent launch falls back to an OpenStreetMap browser URL if Google Maps is unavailable.
+**Side effects:** Writes to system clipboard on copy button press, saves to `BookmarkStore` on bookmark tap, launches external map intent/browser on "Open in maps".
+**Touch:** All icon buttons use a 48.dp minimum touch target.
 
 ### InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit)
 **Purpose:** Reusable row: label text, value text, trailing copy icon button.
@@ -55,9 +56,9 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Per-section failures are written to `placeError` / `nearbyError` / `geoHackError` and shown as error cards with Retry.
 **Side effects:** Network I/O via `LocationRepository` and `GeoHackPageExtractor`. Must be called from inside the `searchJob` coroutine so cancellation propagates.
 
-### performSearch(useGPS: Boolean = false, lat: Double? = null, lon: Double? = null, forceReload: Boolean = false, onDone: (() -> Unit)? = null) [local to LocationScreen]
-**Purpose:** Entry point for all searches. Cancels any in-flight `searchJob`, then either requests a GPS fix (`useGPS = true`) or searches the given coordinates / current location / manual input fields, delegating to `performSearchForCoordinates`.
-**Inputs:** optional GPS flag, optional explicit coordinates, forceReload flag, optional completion callback.
+### performSearch(useGPS: Boolean = false, lat: Double? = null, lon: Double? = null, forceReload: Boolean = false, recordHistory: Boolean = true, onDone: (() -> Unit)? = null) [local to LocationScreen]
+**Purpose:** Entry point for all searches. Cancels any in-flight `searchJob`, then either requests a GPS fix (`useGPS = true`) or searches the given coordinates / current location / manual input fields, delegating to `performSearchForCoordinates`. When `recordHistory` is false (radius/category chip changes), the search is not written to recent-search history.
+**Inputs:** optional GPS flag, optional explicit coordinates, forceReload flag, recordHistory flag, optional completion callback.
 **Outputs:** None; results are written to screen state.
 **Errors:** Manual-input parse failures set `placeError` and clear loading states.
 **Side effects:** Cancels the previous search job; on GPS success saves the coordinate to `LocationStore`. Tapping a bookmark in the Saved tab calls `performSearch(lat, lon)` and switches to the Location tab.
