@@ -116,6 +116,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         // Reset states
         isPlaceLoading = true
         isNearbyLoading = true
+        focusCoordinates = null
         isGeoHackLoading = true
         placeError = null
         nearbyError = null

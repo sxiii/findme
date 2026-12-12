@@ -42,6 +42,7 @@ fun MapView(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
     var reloadKey by remember { mutableIntStateOf(0) } // used to force reload on retry
+    var lastReloadKey by remember { mutableIntStateOf(0) } // last reloadKey applied to the WebView
 
     Box(modifier = modifier) {
         AndroidView(
@@ -112,9 +113,11 @@ fun MapView(
                     nearbyPois = nearbyPois,
                     focusCoordinates = focusCoordinates
                 )
-                // The reloadKey ensures the update block sees a different key, forcing a reload
-                // (we ignore the tag comparison and just reload if key changed)
-                if (webView.tag != htmlContent || reloadKey != 0) {
+                // A Retry press bumps lastReloadKey so the update block reloads even
+                // if the HTML is unchanged; a nonzero reloadKey alone must NOT keep
+                // re-triggering every recomposition (that caused a reload loop).
+                if (webView.tag != htmlContent || lastReloadKey != reloadKey) {
+                    lastReloadKey = reloadKey
                     webView.tag = htmlContent
                     webView.loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
@@ -322,12 +325,18 @@ private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
     if (pois.isEmpty()) return ""
     return pois.joinToString("\n") { poi ->
         val escapedName = poi.name
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
+            .replace("\\\\", "\\\\\\\\")  // backslash -> double backslash
+            .replace("&", "&amp;")  // &
+            .replace("<", "&lt;")  // <
+            .replace(">", "&gt;")  // >
+            .replace("'", "\\'")  // ' -> escape in JS string
             .replace("\n", " ")
             .replace("\r", " ")
         val escapedCategory = poi.category
-            .replace("\\", "\\\\")
+            .replace("\\\\", "\\\\\\\")
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
             .replace("'", "\\'")
             .replace("\n", " ")
         val lat = poi.latitude
