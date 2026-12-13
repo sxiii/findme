@@ -204,6 +204,8 @@ fun MapView(
                 contentDescription = "Open in Maps"
             )
         }
+    }
+}
 
 private fun generateMapHtml(
     latitude: Double,

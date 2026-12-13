@@ -276,7 +276,17 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     Button(
                         onClick = {
-                            performSearch(useGPS = true)
+                            if (ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.ACCESS_FINE_LOCATION
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                                )
+                            } else {
+                                performSearch(useGPS = true)
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -542,6 +552,25 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         // External maps open only via the dedicated map-open action.
                                         focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
                                     },
+                                            onOpenInMaps = {
+                                                val geoUri = android.net.Uri.parse(
+                                                    "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})"
+                                                )
+                                                val mapIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri)
+                                                mapIntent.setPackage("com.google.android.apps.maps")
+                                                if (mapIntent.resolveActivity(context.packageManager) != null) {
+                                                    context.startActivity(mapIntent)
+                                                } else {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.content.Intent.ACTION_VIEW,
+                                                            android.net.Uri.parse(
+                                                                "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"
+                                                            )
+                                                        )
+                                                    )
+                                                }
+                                            },
                                             onCopyCoordinates = {
                                                 val clip = ClipData.newPlainText(
                                                     "Coordinates ${poi.name}",
@@ -1104,6 +1133,7 @@ private fun PoiRow(
     originLatitude: Double,
     originLongitude: Double,
     onPoiClick: () -> Unit,
+    onOpenInMaps: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
     onBookmarkPoi: () -> Unit
@@ -1152,6 +1182,17 @@ private fun PoiRow(
                 Icon(
                     imageVector = Icons.Filled.Place,
                     contentDescription = "Focus on map",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(
+                onClick = onOpenInMaps,
+                modifier = Modifier.size(MIN_TOUCH_TARGET)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInNew,
+                    contentDescription = "Open in external maps",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
