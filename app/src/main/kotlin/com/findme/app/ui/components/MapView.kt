@@ -197,7 +197,7 @@ fun MapView(
                 .align(Alignment.TopEnd)
                 .padding(8.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.onPrimaryContainer
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) {
             Icon(
                 imageVector = Icons.Filled.OpenInNew,

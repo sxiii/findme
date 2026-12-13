@@ -1146,6 +1146,17 @@ private fun PoiRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
+                onClick = onPoiClick,
+                modifier = Modifier.size(MIN_TOUCH_TARGET)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Place,
+                    contentDescription = "Focus on map",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(
                 onClick = onBookmarkPoi,
                 modifier = Modifier.size(MIN_TOUCH_TARGET)
             ) {
