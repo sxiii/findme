@@ -16,6 +16,7 @@ object LocationStore {
     private val LAT_KEY = doublePreferencesKey("last_latitude")
     private val LON_KEY = doublePreferencesKey("last_longitude")
     private val LAST_SEARCH_KEY = stringPreferencesKey("last_search_timestamp")
+    private val MAP_STYLE_KEY = stringPreferencesKey("map_style")
 
     @Volatile private var store: DataStore<Preferences>? = null
 
@@ -43,5 +44,18 @@ object LocationStore {
         val lat = prefs[LAT_KEY] ?: return null
         val lon = prefs[LON_KEY] ?: return null
         return Pair(lat, lon)
+    }
+
+    /** Saves the user's selected map style so it persists across app restarts. */
+    suspend fun saveMapStyle(style: String) {
+        dataStore.edit { preferences ->
+            preferences[MAP_STYLE_KEY] = style
+        }
+    }
+
+    /** Loads the persisted map style, defaulting to STANDARD when none has been saved. */
+    suspend fun loadMapStyle(): String {
+        val prefs = dataStore.data.first()
+        return prefs[MAP_STYLE_KEY] ?: "Standard"
     }
 }

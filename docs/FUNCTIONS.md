@@ -28,10 +28,11 @@ purpose, inputs, outputs, and error behavior.
 
 ### MapView(latitude: Double, longitude: Double, isDarkMode: Boolean, modifier: Modifier)
 **Purpose:** Embedded Leaflet map in an Android WebView, centered on the given coordinates, with a marker and an "Open in Maps" FAB.
-**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier.
+**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional initialMapStyle (Standard/Dark/Topo).
 **Outputs:** Compose UI.
 **Errors:** WebView load errors are caught and shown as a bottom error banner; tile load errors are logged to console.
 **Side effects:** Loads remote Leaflet CSS/JS from cdnjs; OpenStreetMap tiles from tile.openstreetmap.org.
+**Persistence:** The selected map style is persisted via `LocationStore.saveMapStyle` / `loadMapStyle` so it survives restarts.
 
 ### ProviderCard(provider: GeoHackProviderLinks, context: Context)
 **Purpose:** Card listing external map links for one GeoHack provider, grouped into map/satellite/other sections.
@@ -92,6 +93,20 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
 **Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout; invalid radius/limit rejected by `require`.
 **Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on failure, with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation.
+
+### LocationStore.saveMapStyle(style: String)
+**Purpose:** Persist the user's selected map style (Standard/Dark/Topo) so it survives app restarts.
+**Inputs:** style label string ("Standard", "Dark", "Topo").
+**Outputs:** None.
+**Errors:** None; DataStore write failures are treated as non-fatal (no throw).
+**Side effects:** Writes to `findme_preferences` DataStore under key `map_style`.
+
+### LocationStore.loadMapStyle(): String
+**Purpose:** Load the persisted map style, defaulting to "Standard" when none has been saved.
+**Inputs:** None.
+**Outputs:** Style label string ("Standard", "Dark", "Topo").
+**Errors:** None; missing key returns default "Standard".
+**Side effects:** Reads from `findme_preferences` DataStore.
 
 ### LocationRepository.calculateDistanceMeters(lat1, lon1, lat2, lon2): Double
 **Purpose:** Haversine great-circle distance in meters.

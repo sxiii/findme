@@ -36,11 +36,12 @@ fun MapView(
     isDarkMode: Boolean,
     modifier: Modifier = Modifier,
     nearbyPois: List<NearbyPoi> = emptyList(),
-    focusCoordinates: LocationCoordinates? = null
+    focusCoordinates: LocationCoordinates? = null,
+    initialMapStyle: MapStyle = MapStyle.STANDARD
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
+    var mapStyle by remember { mutableStateOf(initialMapStyle) }
     var reloadKey by remember { mutableIntStateOf(0) } // used to force reload on retry
     var lastReloadKey by remember { mutableIntStateOf(0) } // last reloadKey applied to the WebView
 

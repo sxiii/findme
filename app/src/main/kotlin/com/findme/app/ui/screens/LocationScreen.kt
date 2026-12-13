@@ -66,6 +66,7 @@ import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
+import com.findme.app.ui.components.MapStyle
 import com.google.android.gms.location.LocationServices
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +106,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
+    var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
 
     var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
 
@@ -247,6 +249,18 @@ fun LocationScreen(isDarkMode: Boolean) {
         // initial load
         bookmarks = BookmarkStore.loadBookmarks()
         recentSearches = SearchHistoryStore.loadSearchHistory()
+        // Restore persisted map style
+        scope.launch {
+            val savedStyle = LocationStore.loadMapStyle()
+            mapStyle = MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.STANDARD
+        }
+    }
+
+    // Persist map style changes across restarts
+    LaunchedEffect(mapStyle) {
+        scope.launch {
+            LocationStore.saveMapStyle(mapStyle.label)
+        }
     }
 
     Column(
@@ -458,7 +472,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 .fillMaxWidth()
                                 .requiredHeight(300.dp),
                             nearbyPois = nearbyPois,
-                            focusCoordinates = focusCoordinates
+                            focusCoordinates = focusCoordinates,
+                            initialMapStyle = mapStyle
                         )
 
                         val nearbyCategories = listOf(
