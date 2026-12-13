@@ -126,12 +126,12 @@ class LocationRepository {
         require(limit in 1..100) { "Limit must be between 1 and 100." }
         try {
             val poiCategory = PoiCategory.valueOf(category.uppercase())
-            val typeFilter = when (poiCategory) {
-                PoiCategory.ALL -> "[name]"
-                else -> poiCategory.keywords.joinToString(separator = "") { kw ->
-                    "[\"$kw\"][name]"
-                }
-            }
+            // Fetch all named POIs server-side; category filtering is done
+            // client-side by poiCategory.matches() below. A single bracketed
+            // keyword list (e.g. [amenity="restaurant"][name][amenity="cafe"][name])
+            // would AND conditions and return empty results, so we keep [name]
+            // and filter categories locally after the Haversine ranking.
+            val typeFilter = "[name]"
             val query = "[out:json];(node(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
                 "way(around:$radiusMeters,$latitude,$longitude)$typeFilter;" +
                 "relation(around:$radiusMeters,$latitude,$longitude)$typeFilter);out center ${limit * 5};"

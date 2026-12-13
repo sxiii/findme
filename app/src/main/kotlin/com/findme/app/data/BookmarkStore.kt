@@ -47,7 +47,9 @@ object BookmarkStore {
     /** Loads all bookmarks, newest first. */
     suspend fun loadBookmarks(): List<BookmarkedPlace> {
         val prefs = dataStore.data.first()
-        return loadFromPreferences(prefs)
+        val list = loadFromPreferences(prefs)
+        // Ensure newest-first ordering regardless of insertion order in DataStore.
+        return list.sortedByDescending { it.savedAt }
     }
 
     /** Removes the bookmark matching the coordinates; returns true when one was removed. */

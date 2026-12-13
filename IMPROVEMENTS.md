@@ -41,3 +41,5 @@
 - [x] **Recent Searches UI**: horizontal chip row under manual search shows up-to-10 recent searches; tapping a chip re-searches those coordinates.
 - [x] **Centralized coordinate validation**: manual search and GeoHack tab both route input validation through `ErrorMessages.validateCoordinates` instead of inline `require`/`toDoubleOrNull` checks.
 - [x] **"Clear All" for recent searches**: "Clear All" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
+- [x] **Category filtering fixed (Overpass)**: `getNearbyPois()` now fetches all named POIs server-side (`[name]`) and filters categories client-side via `poiCategory.matches()`, replacing the old ANDed bracketed keyword list that returned empty results for food/transit/pharmacy/grocery searches. Regression test added in `BookmarkStoreTest` (newest-first ordering) and query comments document the Overpass semantics.
+- [x] **Bookmark order fixed**: `BookmarkStore.loadBookmarks()` now sorts by `savedAt` descending, matching `filterBookmarks()` and the documented newest-first contract.
