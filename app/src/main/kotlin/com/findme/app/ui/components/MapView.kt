@@ -37,11 +37,18 @@ fun MapView(
     modifier: Modifier = Modifier,
     nearbyPois: List<NearbyPoi> = emptyList(),
     focusCoordinates: LocationCoordinates? = null,
-    initialMapStyle: MapStyle = MapStyle.STANDARD
+    initialMapStyle: MapStyle = MapStyle.STANDARD,
+    onMapStyleChange: (MapStyle) -> Unit = {}
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var mapStyle by remember { mutableStateOf(initialMapStyle) }
+    // Keep local style in sync when the parent restores a persisted value.
+    LaunchedEffect(initialMapStyle) {
+        if (mapStyle != initialMapStyle) {
+            mapStyle = initialMapStyle
+        }
+    }
     var reloadKey by remember { mutableIntStateOf(0) } // used to force reload on retry
     var lastReloadKey by remember { mutableIntStateOf(0) } // last reloadKey applied to the WebView
 
@@ -159,11 +166,13 @@ fun MapView(
 
         FilledTonalButton(
             onClick = {
-                mapStyle = when (mapStyle) {
+                val next = when (mapStyle) {
                     MapStyle.STANDARD -> MapStyle.DARK
                     MapStyle.DARK -> MapStyle.TOPO
                     MapStyle.TOPO -> MapStyle.STANDARD
                 }
+                mapStyle = next
+                onMapStyleChange(next)
                 errorMessage = null
             },
             modifier = Modifier
