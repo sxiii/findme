@@ -9,6 +9,10 @@
 - [x] **Map Reload Guard**: Avoid unnecessary WebView reloads when only Compose state changes.
 - [x] **POI Compass Bearing**: Show compass direction (N/NE/E/…) next to each nearby POI distance.
 - [x] **Full POI List**: Show all fetched POIs instead of silently capping the list at 15.
+- [x] **Map style persistence sync**: in-map Layers button now notifies `LocationScreen` via `onMapStyleChange` so DataStore persistence actually sees user toggles.
+- [x] **Distance unit persistence**: Metric/Imperial preference restored from `LocationStore` on launch.
+- [x] **Expanded nearby categories**: Hospital, Parking, ATM chips (scrollable row) with matching Overpass keyword sets.
+- [x] **GPS permission denied feedback**: Toast when the user denies location permission.
 
 ## Completed Features
 - [x] **Map Persistence**: Store last searched coordinate in Preferences (`LocationStore` DataStore) and restore on launch.
@@ -28,6 +32,7 @@
 - [x] **Manual "Retry" button** on map and network error cards.
 - [x] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.
 - [x] **Reverse-geocode cache**: cache the last reverse-geocode result per coordinate pair to avoid re-hitting Nominatim on radius/category chip changes.
+- [x] **Retry forceReload**: `reverseGeocode(..., forceReload=true)` clears the cache key so Retry actually re-fetches Nominatim.
 
 ## Suggested next improvements
 - [x] **Merge feature branch to main**: both `feat/improvements-dms-nearby-categories` (#1) and `feat/cron-improvements` (#2) are merged into `origin/main`; CI green at commit `a121034`.
@@ -43,3 +48,9 @@
 - [x] **"Clear All" for recent searches**: "Clear All" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
 - [x] **Category filtering fixed (Overpass)**: `getNearbyPois()` now fetches all named POIs server-side (`[name]`) and filters categories client-side via `poiCategory.matches()`, replacing the old ANDed bracketed keyword list that returned empty results for food/transit/pharmacy/grocery searches. Regression test added in `BookmarkStoreTest` (newest-first ordering) and query comments document the Overpass semantics.
 - [x] **Bookmark order fixed**: `BookmarkStore.loadBookmarks()` now sorts by `savedAt` descending, matching `filterBookmarks()` and the documented newest-first contract.
+- [ ] **Forward geocode / place-name search**: let users type "Times Square" instead of only lat/lon (Nominatim search API).
+- [ ] **Recent search labels**: store and show place display names on chips instead of raw coordinates.
+- [ ] **GPS fallback transparency**: toast when FusedLocation falls back to NYC so users know the pin is not their real location.
+- [ ] **Dark mode system sync**: respect system dark theme for the map Standard style without requiring a manual Layers cycle.
+- [ ] **Offline / cached POI snapshot**: keep last successful nearby list for the last coordinate when Overpass is unreachable.
+- [ ] **Accessibility**: contentDescription audit + TalkBack traversal order for POI action icon row.

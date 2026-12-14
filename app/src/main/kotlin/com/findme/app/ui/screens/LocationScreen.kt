@@ -107,6 +107,8 @@ fun LocationScreen(isDarkMode: Boolean) {
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
     var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
+    /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
+    var prefsRestored by remember { mutableStateOf(false) }
 
     var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
 
@@ -127,8 +129,8 @@ fun LocationScreen(isDarkMode: Boolean) {
         nearbyError = null
         geoHackError = null
 
-        // Fetch place info
-        fetchPlaceInfo(scope, repository, lat, lon) { info, err ->
+        // Fetch place info (honor forceReload so Retry bypasses reverse-geocode cache)
+        fetchPlaceInfo(scope, repository, lat, lon, forceReload = forceReload) { info, err ->
             if (info != null) {
                 placeInfo = info
             } else {
@@ -226,6 +228,12 @@ fun LocationScreen(isDarkMode: Boolean) {
                 permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (permissionGranted) {
             performSearch(useGPS = true, forceReload = true)
+        } else {
+            Toast.makeText(
+                context,
+                "Location permission denied. Enable it in Settings or search coordinates manually.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -249,17 +257,29 @@ fun LocationScreen(isDarkMode: Boolean) {
         // initial load
         bookmarks = BookmarkStore.loadBookmarks()
         recentSearches = SearchHistoryStore.loadSearchHistory()
-        // Restore persisted map style
+        // Restore persisted map style and distance unit before enabling preference writes
         scope.launch {
             val savedStyle = LocationStore.loadMapStyle()
             mapStyle = MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.STANDARD
+            val savedUnit = LocationStore.loadDistanceUnit()
+            distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
+            prefsRestored = true
         }
     }
 
-    // Persist map style changes across restarts
-    LaunchedEffect(mapStyle) {
+    // Persist map style changes across restarts (after restore only)
+    LaunchedEffect(mapStyle, prefsRestored) {
+        if (!prefsRestored) return@LaunchedEffect
         scope.launch {
             LocationStore.saveMapStyle(mapStyle.label)
+        }
+    }
+
+    // Persist distance unit preference across restarts (after restore only)
+    LaunchedEffect(distanceUnit, prefsRestored) {
+        if (!prefsRestored) return@LaunchedEffect
+        scope.launch {
+            LocationStore.saveDistanceUnit(distanceUnit.name)
         }
     }
 
@@ -473,7 +493,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 .requiredHeight(300.dp),
                             nearbyPois = nearbyPois,
                             focusCoordinates = focusCoordinates,
-                            initialMapStyle = mapStyle
+                            initialMapStyle = mapStyle,
+                            onMapStyleChange = { mapStyle = it }
                         )
 
                         val nearbyCategories = listOf(
@@ -481,7 +502,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                             "food" to "Food",
                             "transit" to "Transit",
                             "pharmacy" to "Pharmacy",
-                            "grocery" to "Grocery"
+                            "grocery" to "Grocery",
+                            "hospital" to "Hospital",
+                            "parking" to "Parking",
+                            "atm" to "ATM"
                         )
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -525,7 +549,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     }
                                 }
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -951,10 +977,11 @@ private fun fetchPlaceInfo(
     repository: LocationRepository,
     latitude: Double,
     longitude: Double,
+    forceReload: Boolean = false,
     onResult: (PlaceInfo?, String?) -> Unit
 ) {
     scope.launch {
-        val result = repository.reverseGeocode(latitude, longitude)
+        val result = repository.reverseGeocode(latitude, longitude, forceReload = forceReload)
         result.onSuccess { info ->
             onResult(info, null)
         }.onFailure { error ->

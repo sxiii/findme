@@ -17,6 +17,7 @@ object LocationStore {
     private val LON_KEY = doublePreferencesKey("last_longitude")
     private val LAST_SEARCH_KEY = stringPreferencesKey("last_search_timestamp")
     private val MAP_STYLE_KEY = stringPreferencesKey("map_style")
+    private val DISTANCE_UNIT_KEY = stringPreferencesKey("distance_unit")
 
     @Volatile private var store: DataStore<Preferences>? = null
 
@@ -57,5 +58,18 @@ object LocationStore {
     suspend fun loadMapStyle(): String {
         val prefs = dataStore.data.first()
         return prefs[MAP_STYLE_KEY] ?: "Standard"
+    }
+
+    /** Saves the user's selected distance unit (METRIC / IMPERIAL) across restarts. */
+    suspend fun saveDistanceUnit(unit: String) {
+        dataStore.edit { preferences ->
+            preferences[DISTANCE_UNIT_KEY] = unit
+        }
+    }
+
+    /** Loads the persisted distance unit, defaulting to METRIC when none has been saved. */
+    suspend fun loadDistanceUnit(): String {
+        val prefs = dataStore.data.first()
+        return prefs[DISTANCE_UNIT_KEY] ?: "METRIC"
     }
 }

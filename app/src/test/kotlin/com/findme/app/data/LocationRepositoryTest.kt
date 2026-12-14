@@ -71,6 +71,34 @@ class LocationRepositoryTest {
     }
 
     @Test
+    fun testReverseGeocodeForceReloadClearsCacheEntry() {
+        // forceReload=true must remove the cached entry before attempting a network fetch,
+        // so Retry does not keep serving a stale PlaceInfo.
+        val info = PlaceInfo(
+            coordinates = LocationCoordinates(40.7128, -74.0060),
+            address = "Stale Street",
+            description = "Stale Place",
+            displayName = "Stale Place"
+        )
+        val cacheField = repository::class.java.getDeclaredField("reverseCache")
+        cacheField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val cache = cacheField.get(repository) as MutableMap<Pair<Double, Double>, PlaceInfo>
+        cache[Pair(40.7128, -74.0060)] = info
+
+        // forceReload hits the network after clearing; in CI this typically fails fast
+        // (no Nominatim). The contract under test is that the stale object is gone
+        // afterward (either missing or replaced by a fresh PlaceInfo).
+        runBlocking {
+            runCatching { repository.reverseGeocode(40.7128, -74.0060, forceReload = true) }
+        }
+        assertTrue(
+            "forceReload should not leave the previous PlaceInfo instance in the cache",
+            cache[Pair(40.7128, -74.0060)] !== info
+        )
+    }
+
+    @Test
     fun testErrorMessagesValidationSuccess() {
         assertNull(ErrorMessages.validateCoordinates("59.9139", "10.7522"))
     }

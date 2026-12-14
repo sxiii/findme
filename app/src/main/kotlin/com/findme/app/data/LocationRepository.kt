@@ -50,12 +50,21 @@ class LocationRepository {
             }
         }
 
-    suspend fun reverseGeocode(latitude: Double, longitude: Double): Result<PlaceInfo> =
+    suspend fun reverseGeocode(
+        latitude: Double,
+        longitude: Double,
+        forceReload: Boolean = false
+    ): Result<PlaceInfo> =
         withContext(Dispatchers.IO) {
             // Return cached result when only radius/category changed and coordinates
             // stay the same — avoids re-hitting Nominatim for identical lookups.
+            // Retry passes forceReload=true to bypass a stale/failed cached entry.
             val key = Pair(latitude, longitude)
-            reverseCache[key]?.let { return@withContext Result.success(it) }
+            if (!forceReload) {
+                reverseCache[key]?.let { return@withContext Result.success(it) }
+            } else {
+                reverseCache.remove(key)
+            }
 
             try {
                 val url = "https://nominatim.openstreetmap.org/reverse?format=json" +
@@ -100,7 +109,10 @@ class LocationRepository {
         FOOD(setOf("restaurant", "cafe", "bar", "pub", "fast_food", "ice_cream", "bakery", "food_court")),
         TRANSIT(setOf("bus_station", "train_station", "subway_entrance", "taxi", "car_sharing", "bicycle_rental", "car_rental", "airport", "ferry_terminal")),
         PHARMACY(setOf("pharmacy", "chemist")),
-        GROCERY(setOf("supermarket", "convenience", "grocery", "marketplace", "butcher", "greengrocer"));
+        GROCERY(setOf("supermarket", "convenience", "grocery", "marketplace", "butcher", "greengrocer")),
+        HOSPITAL(setOf("hospital", "clinic", "doctors", "dentist", "veterinary")),
+        PARKING(setOf("parking", "parking_space", "parking_entrance")),
+        ATM(setOf("atm", "bank"));
 
         fun matches(categoryTag: String?): Boolean = if (this == ALL) true else categoryTag?.lowercase() in keywords
     }
@@ -113,7 +125,7 @@ class LocationRepository {
      * Haversine distance; the [limit] parameter is applied client-side after sorting,
      * ensuring the displayed list is reliably the nearest POIs.
      *
-     * [category] filters results to food, transit, pharmacy, or grocery POIs; "all" returns everything.
+     * [category] filters results to food, transit, pharmacy, grocery, hospital, parking, or atm POIs; "all" returns everything.
      */
     suspend fun getNearbyPois(
         latitude: Double,
