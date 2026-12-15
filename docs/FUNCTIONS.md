@@ -28,11 +28,12 @@ purpose, inputs, outputs, and error behavior.
 
 ### MapView(latitude: Double, longitude: Double, isDarkMode: Boolean, modifier: Modifier, nearbyPois, focusCoordinates, initialMapStyle, onMapStyleChange)
 **Purpose:** Embedded Leaflet map in an Android WebView, centered on the given coordinates, with a marker, optional nearby POI markers, style switcher, and an "Open in Maps" FAB.
-**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional nearbyPois, optional focusCoordinates, optional initialMapStyle (Standard/Dark/Topo), optional `onMapStyleChange: (MapStyle) -> Unit` so the parent can persist style changes made via the in-map Layers button.
+**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional nearbyPois, optional focusCoordinates, optional initialMapStyle (Auto/Standard/Dark/Topo), optional `onMapStyleChange: (MapStyle) -> Unit` so the parent can persist style changes made via the in-map Layers button.
 **Outputs:** Compose UI.
 **Errors:** WebView load errors are caught and shown as a bottom error banner; tile load errors are logged to console.
-**Side effects:** Loads remote Leaflet CSS/JS from cdnjs; OpenStreetMap tiles from tile.openstreetmap.org; invokes `onMapStyleChange` when the user cycles Standard/Dark/Topo.
-**Persistence:** Parent (`LocationScreen`) persists the selected map style via `LocationStore.saveMapStyle` / `loadMapStyle` so it survives restarts.
+**Side effects:** Loads remote Leaflet CSS/JS from cdnjs; OpenStreetMap tiles from tile.openstreetmap.org; invokes `onMapStyleChange` when the user cycles Auto/Standard/Dark/Topo.
+**Map styles:** `Auto` follows `isDarkMode` (system theme) for tile inversion without a manual Layers tap; `Standard` always uses light OSM tiles; `Dark` always uses inverted dark tiles; `Topo` uses OpenTopoMap. Legacy persisted value `"Standard"` is migrated to `Auto` on load so existing installs keep system-following behavior.
+**Persistence:** Parent (`LocationScreen`) persists the selected map style via `LocationStore.saveMapStyle` / `loadMapStyle` so it survives restarts. The Layers button exposes `contentDescription = "Map style: <label>"` for TalkBack.
 
 ### ProviderCard(provider: GeoHackProviderLinks, context: Context)
 **Purpose:** Card listing external map links for one GeoHack provider, grouped into map/satellite/other sections.
@@ -94,12 +95,12 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Query shorter than 3 characters → `IllegalArgumentException` mapped via `ErrorMessages.forThrowable`; HTTP errors via `ErrorMessages.forHttp`; empty result list treated as HTTP 404 semantics.
 **Side effects:** HTTP GET to `nominatim.openstreetmap.org/search` with `User-Agent: FindMe/1.0`, `limit=1`, URL-encoded `q`. Cancellable like other repository calls. Does not write to `reverseCache` (caller may reverse-geocode the returned coordinates separately if needed).
 
-### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters, limit, category): Result<List<NearbyPoi>>
-**Purpose:** Fetch nearby named POIs within `radiusMeters` via the Overpass API, trying a mirror endpoint on failure. Results are ranked locally by Haversine distance and capped at `limit`.
+### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters, limit, category): Result<NearbyFetchResult>
+**Purpose:** Fetch nearby named POIs within `radiusMeters` via the Overpass API, trying a mirror endpoint on failure. Results are ranked locally by Haversine distance and capped at `limit`. On network/HTTP failure, returns the last successful in-memory snapshot for the same rounded coordinate key + radius + category when available (`fromCache = true`).
 **Inputs:** latitude, longitude, optional radiusMeters (default 500, range 50..10000), limit (default 20, range 1..100), category filter (all/food/transit/pharmacy/grocery/hospital/parking/atm).
-**Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
+**Outputs:** `Result.success(NearbyFetchResult(pois, fromCache))` sorted by distance, or `Result.failure(Exception)` when Overpass fails and no matching snapshot exists.
 **Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout; invalid radius/limit rejected by `require`.
-**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on failure, with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on failure, with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation. Successful fetches update the in-memory nearby snapshot.
 
 ### LocationStore.saveMapStyle(style: String)
 **Purpose:** Persist the user's selected map style (Standard/Dark/Topo) so it survives app restarts.
@@ -121,6 +122,26 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** None for save; unit label string for load (defaults to "METRIC").
 **Errors:** None; DataStore failures are non-fatal for save; missing key returns "METRIC".
 **Side effects:** Reads/writes `findme_preferences` DataStore under key `distance_unit`.
+
+### LocationStore.saveNearbySnapshot(snapshot: NearbyPoiSnapshot) / loadNearbySnapshot(): NearbyPoiSnapshot?
+**Purpose:** Persist / restore the last successful nearby-POI list so Overpass outages can still show the previous result for the same place after process death.
+**Inputs:** `NearbyPoiSnapshot` (lat, lon, radiusMeters, category, pois, cachedAt) for save; none for load.
+**Outputs:** None for save; snapshot or null when none stored / JSON corrupt.
+**Errors:** None; encode/decode failures are non-fatal (save skipped / null returned).
+**Side effects:** Reads/writes `findme_preferences` DataStore under key `nearby_snapshot` as JSON.
+
+### nearbyCacheMatches(snapshot, latitude, longitude, radiusMeters, category): Boolean
+**Purpose:** Decide whether a cached nearby snapshot may be reused for a failed Overpass request.
+**Inputs:** snapshot plus the requested lat/lon/radius/category.
+**Outputs:** true when coordinates match at 5 decimal places and radius/category are equal (case-insensitive category).
+**Errors:** None.
+**Side effects:** None.
+
+### NearbyFetchResult(pois: List<NearbyPoi>, fromCache: Boolean = false)
+**Purpose:** Wrapper returned by `getNearbyPois` so the UI can badge cached / offline results.
+**Inputs:** POI list and cache flag.
+**Outputs:** Data class instance.
+**Errors:** None.
 
 ### LocationRepository.calculateDistanceMeters(lat1, lon1, lat2, lon2): Double
 **Purpose:** Haversine great-circle distance in meters.
@@ -193,12 +214,12 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** HTTP errors mapped via `ErrorMessages.forHttp`; transport errors via `ErrorMessages.forThrowable`.
 **Side effects:** HTTP GET to nominatim.openstreetmap.org. The OkHttp client has 10s connect and 20s read timeouts. The underlying OkHttp call is cancelled when the coroutine is cancelled.
 
-### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters: Int = 500, limit: Int = 20, category: String = "all"): Result<List<NearbyPoi>>
-**Purpose:** Fetch nearby named POIs within the given radius via Overpass API with mirror fallback. Cancellable like `reverseGeocode`. Uses a larger candidate limit so results are ranked locally by Haversine distance after fetch; the display limit is applied client-side.
+### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters: Int = 500, limit: Int = 20, category: String = "all"): Result<NearbyFetchResult>
+**Purpose:** Fetch nearby named POIs within the given radius via Overpass API with mirror fallback. Cancellable like `reverseGeocode`. Uses a larger candidate limit so results are ranked locally by Haversine distance after fetch; the display limit is applied client-side. Falls back to the in-memory nearby snapshot on Overpass failure when the cache key matches.
 **Inputs:** latitude, longitude, optional radiusMeters (default 500), limit (default 20), category filter (all/food/transit/pharmacy/grocery/hospital/parking/atm).
-**Outputs:** `Result.success(List<NearbyPoi>)` sorted by distance, or `Result.failure(Exception)`.
+**Outputs:** `Result.success(NearbyFetchResult)` sorted by distance, or `Result.failure(Exception)` when Overpass fails and no matching snapshot exists.
 **Errors:** Same mapping as `reverseGeocode`; invalid radius/limit rejected by `require`.
-**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on network error or HTTP 429/5xx.
+**Side effects:** HTTP POST to overpass-api.de/api/interpreter, falling back to overpass.kumi.systems/api/interpreter on network error or HTTP 429/5xx; updates the in-memory nearby snapshot on success.
 
 ### bearingDegrees(lat1, lon1, lat2, lon2): Double; compassDirection(degrees): String
 **Purpose:** Initial great-circle bearing from point 1 to point 2 (0..360°), and its 16-wind compass label (N, NE, E, …). Shown on each nearby POI row so users can orient themselves.
@@ -229,7 +250,9 @@ purpose, inputs, outputs, and error behavior.
 | `PlaceInfo` | coordinates, address: String, description: String, displayName: String |
 | `AddressInfo` | road, suburb, city, town, county, state, postcode, country, countryCode (all nullable) |
 | `ReverseGeocodeResult` | address: AddressInfo, lat: String, lon: String, displayName: String |
-| `NearbyPoi` | name: String, category: String, distanceMeters: Double |
+| `NearbyPoi` | name: String, category: String, latitude: Double, longitude: Double, distanceMeters: Double |
+| `NearbyFetchResult` | pois: List<NearbyPoi>, fromCache: Boolean |
+| `NearbyPoiSnapshot` | latitude: Double, longitude: Double, radiusMeters: Int, category: String, pois: List<NearbyPoi>, cachedAt: Long |
 | `OverpassResponse` | elements: List<OverpassElement> |
 | `OverpassElement` | id: Long, lat: Double, lon: Double, tags: Map<String,String> |
 | `GeoHackPageLink` | label: String, url: String |

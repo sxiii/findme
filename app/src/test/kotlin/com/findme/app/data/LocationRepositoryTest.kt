@@ -130,4 +130,28 @@ class LocationRepositoryTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("at least 3") == true)
     }
+
+    @Test
+    fun testNearbySnapshot_seedAndPeekRoundTrip() {
+        val cached = listOf(
+            NearbyPoi(
+                name = "Cached Cafe",
+                category = "Cafe",
+                latitude = 40.7128,
+                longitude = -74.0060,
+                distanceMeters = 12.0
+            )
+        )
+        val snapshot = NearbyPoiSnapshot(
+            latitude = 40.7128,
+            longitude = -74.0060,
+            radiusMeters = 500,
+            category = "all",
+            pois = cached
+        )
+        repository.seedNearbySnapshot(snapshot)
+        assertEquals("Cached Cafe", repository.peekNearbySnapshot()?.pois?.single()?.name)
+        repository.seedNearbySnapshot(null)
+        assertNull(repository.peekNearbySnapshot())
+    }
 }

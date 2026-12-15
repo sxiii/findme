@@ -24,6 +24,7 @@ import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
 
 enum class MapStyle(val label: String) {
+    AUTO("Auto"),
     STANDARD("Standard"),
     DARK("Dark"),
     TOPO("Topo")
@@ -37,7 +38,7 @@ fun MapView(
     modifier: Modifier = Modifier,
     nearbyPois: List<NearbyPoi> = emptyList(),
     focusCoordinates: LocationCoordinates? = null,
-    initialMapStyle: MapStyle = MapStyle.STANDARD,
+    initialMapStyle: MapStyle = MapStyle.AUTO,
     onMapStyleChange: (MapStyle) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -167,9 +168,10 @@ fun MapView(
         FilledTonalButton(
             onClick = {
                 val next = when (mapStyle) {
+                    MapStyle.AUTO -> MapStyle.STANDARD
                     MapStyle.STANDARD -> MapStyle.DARK
                     MapStyle.DARK -> MapStyle.TOPO
-                    MapStyle.TOPO -> MapStyle.STANDARD
+                    MapStyle.TOPO -> MapStyle.AUTO
                 }
                 mapStyle = next
                 onMapStyleChange(next)
@@ -180,7 +182,11 @@ fun MapView(
                 .padding(8.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(
+                Icons.Filled.Layers,
+                contentDescription = "Map style: ${mapStyle.label}",
+                modifier = Modifier.size(16.dp)
+            )
             Spacer(modifier = Modifier.width(4.dp))
             Text(mapStyle.label, style = MaterialTheme.typography.labelSmall)
         }
@@ -226,7 +232,12 @@ private fun generateMapHtml(
     focusCoordinates: LocationCoordinates? = null
 ): String {
     val bgColor = "#121212"
-    val darkTiles = style == MapStyle.DARK || (style == MapStyle.STANDARD && isDarkMode)
+    // Auto follows system theme; Standard is always light; Dark is always inverted.
+    val darkTiles = when (style) {
+        MapStyle.DARK -> true
+        MapStyle.AUTO -> isDarkMode
+        MapStyle.STANDARD, MapStyle.TOPO -> false
+    }
     val tileFilter = if (darkTiles) {
         "filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);"
     } else {

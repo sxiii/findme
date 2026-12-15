@@ -64,7 +64,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
             ) {
                 Icon(
                     Icons.Filled.LocationOn,
-                    contentDescription = null,
+                    contentDescription = "Place information",
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(

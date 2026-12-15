@@ -10,6 +10,8 @@ import com.findme.app.data.equirectangularMeters
 import com.findme.app.data.formatCoordinate
 import com.findme.app.data.formatDistance
 import com.findme.app.data.haversineMeters
+import com.findme.app.data.nearbyCacheMatches
+import com.findme.app.data.NearbyPoiSnapshot
 
 class LocationDataTest {
 
@@ -171,5 +173,31 @@ class LocationDataTest {
         // Crossing the antimeridian eastbound: 179°E -> 179°W is ~90° east.
         val b = bearingDegrees(0.0, 179.0, 0.0, -179.0)
         assertTrue("Expected ~90° eastbound, got $b", b in 89.0..91.0)
+    }
+
+    @Test
+    fun nearbyCacheMatches_sameKey_accepts() {
+        val snapshot = NearbyPoiSnapshot(
+            latitude = 40.71280,
+            longitude = -74.00600,
+            radiusMeters = 500,
+            category = "food",
+            pois = emptyList()
+        )
+        assertTrue(nearbyCacheMatches(snapshot, 40.712801, -74.006002, 500, "FOOD"))
+    }
+
+    @Test
+    fun nearbyCacheMatches_differentRadiusOrPlace_rejects() {
+        val snapshot = NearbyPoiSnapshot(
+            latitude = 40.7128,
+            longitude = -74.0060,
+            radiusMeters = 500,
+            category = "all",
+            pois = emptyList()
+        )
+        assertFalse(nearbyCacheMatches(snapshot, 40.7128, -74.0060, 1000, "all"))
+        assertFalse(nearbyCacheMatches(snapshot, 41.0, -74.0060, 500, "all"))
+        assertFalse(nearbyCacheMatches(snapshot, 40.7128, -74.0060, 500, "transit"))
     }
 }

@@ -13,6 +13,8 @@
 - [x] **Distance unit persistence**: Metric/Imperial preference restored from `LocationStore` on launch.
 - [x] **Expanded nearby categories**: Hospital, Parking, ATM chips (scrollable row) with matching Overpass keyword sets.
 - [x] **GPS permission denied feedback**: Toast when the user denies location permission.
+- [x] **Dark mode system sync**: `MapStyle.AUTO` follows system `isDarkMode` for tile inversion; `Standard` stays light; legacy saved `"Standard"` migrates to `Auto`.
+- [x] **Accessibility (partial)**: contentDescription on GPS button, map Layers control, and PlaceCard location icon.
 
 ## Completed Features
 - [x] **Map Persistence**: Store last searched coordinate in Preferences (`LocationStore` DataStore) and restore on launch.
@@ -33,6 +35,7 @@
 - [x] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.
 - [x] **Reverse-geocode cache**: cache the last reverse-geocode result per coordinate pair to avoid re-hitting Nominatim on radius/category chip changes.
 - [x] **Retry forceReload**: `reverseGeocode(..., forceReload=true)` clears the cache key so Retry actually re-fetches Nominatim.
+- [x] **Offline / cached POI snapshot**: last successful nearby list kept in-memory + DataStore; reused when Overpass fails for the same place/radius/category; UI badges cached results.
 
 ## Suggested next improvements
 - [x] **Merge feature branch to main**: both `feat/improvements-dms-nearby-categories` (#1) and `feat/cron-improvements` (#2) are merged into `origin/main`; CI green at commit `a121034`.
@@ -51,6 +54,6 @@
 - [x] **Forward geocode / place-name search**: `LocationRepository.searchPlace` + place-name field on Location tab (Nominatim search API).
 - [x] **Recent search labels**: `SearchHistoryEntry.label` persisted; chips prefer short place names over raw coordinates.
 - [x] **GPS fallback transparency**: toast when FusedLocation falls back to NYC so users know the pin is not their real location.
-- [ ] **Dark mode system sync**: respect system dark theme for the map Standard style without requiring a manual Layers cycle.
-- [ ] **Offline / cached POI snapshot**: keep last successful nearby list for the last coordinate when Overpass is unreachable.
-- [ ] **Accessibility**: contentDescription audit + TalkBack traversal order for POI action icon row.
+- [ ] **Accessibility (remaining)**: TalkBack traversal order / semantics for POI action icon row and tab pager.
+- [ ] **Share current map view**: one-tap share of lat/lon + place name + OpenStreetMap link from the map FAB area.
+- [ ] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.

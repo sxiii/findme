@@ -118,6 +118,10 @@ class LocationRepository {
         fun matches(categoryTag: String?): Boolean = if (this == ALL) true else categoryTag?.lowercase() in keywords
     }
 
+    /** Last successful nearby fetch; reused when Overpass is unreachable for the same query key. */
+    @Volatile
+    private var nearbySnapshot: NearbyPoiSnapshot? = null
+
     /**
      * Fetches named POIs within [radiusMeters] of the point via the Overpass API.
      * Cancellable in the same way as [reverseGeocode].
@@ -127,6 +131,7 @@ class LocationRepository {
      * ensuring the displayed list is reliably the nearest POIs.
      *
      * [category] filters results to food, transit, pharmacy, grocery, hospital, parking, or atm POIs; "all" returns everything.
+     * On Overpass failure, returns the in-memory snapshot for the same coordinate/radius/category when present.
      */
     suspend fun getNearbyPois(
         latitude: Double,
@@ -134,7 +139,7 @@ class LocationRepository {
         radiusMeters: Int = 500,
         limit: Int = 20,
         category: String = "all"
-    ): Result<List<NearbyPoi>> = withContext(Dispatchers.IO) {
+    ): Result<NearbyFetchResult> = withContext(Dispatchers.IO) {
         require(radiusMeters in 50..10000) { "Radius must be between 50 and 10000 meters." }
         require(limit in 1..100) { "Limit must be between 1 and 100." }
         try {
@@ -203,14 +208,48 @@ class LocationRepository {
                 .sortedBy { it.distanceMeters }
                 .take(limit)
 
-            Result.success(pois)
+            nearbySnapshot = NearbyPoiSnapshot(
+                latitude = latitude,
+                longitude = longitude,
+                radiusMeters = radiusMeters,
+                category = category,
+                pois = pois
+            )
+            Result.success(NearbyFetchResult(pois = pois, fromCache = false))
         } catch (e: HttpStatusException) {
             currentCoroutineContext().ensureActive()
-            Result.failure(Exception(ErrorMessages.forHttp(e.code, "Overpass")))
+            cachedNearbyOrFailure(latitude, longitude, radiusMeters, category) {
+                Exception(ErrorMessages.forHttp(e.code, "Overpass"))
+            }
         } catch (e: Exception) {
+            // Cancellation must propagate — do not swallow it into a Result.
             currentCoroutineContext().ensureActive()
-            Result.failure(Exception(ErrorMessages.forThrowable(e)))
+            cachedNearbyOrFailure(latitude, longitude, radiusMeters, category) {
+                Exception(ErrorMessages.forThrowable(e))
+            }
         }
+    }
+
+    private fun cachedNearbyOrFailure(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int,
+        category: String,
+        errorFactory: () -> Exception
+    ): Result<NearbyFetchResult> {
+        val cached = nearbySnapshot
+        if (cached != null && nearbyCacheMatches(cached, latitude, longitude, radiusMeters, category)) {
+            return Result.success(NearbyFetchResult(pois = cached.pois, fromCache = true))
+        }
+        return Result.failure(errorFactory())
+    }
+
+    /** Exposes the in-memory nearby snapshot for tests / DataStore hydration. */
+    fun peekNearbySnapshot(): NearbyPoiSnapshot? = nearbySnapshot
+
+    /** Seeds the in-memory nearby snapshot (e.g. after loading from DataStore). */
+    fun seedNearbySnapshot(snapshot: NearbyPoiSnapshot?) {
+        nearbySnapshot = snapshot
     }
 
     private fun buildAddressString(address: AddressInfo): String {

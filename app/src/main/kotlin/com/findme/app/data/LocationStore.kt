@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "findme_preferences")
 
@@ -18,6 +19,8 @@ object LocationStore {
     private val LAST_SEARCH_KEY = stringPreferencesKey("last_search_timestamp")
     private val MAP_STYLE_KEY = stringPreferencesKey("map_style")
     private val DISTANCE_UNIT_KEY = stringPreferencesKey("distance_unit")
+    private val NEARBY_SNAPSHOT_KEY = stringPreferencesKey("nearby_snapshot")
+    private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile private var store: DataStore<Preferences>? = null
 
@@ -71,5 +74,24 @@ object LocationStore {
     suspend fun loadDistanceUnit(): String {
         val prefs = dataStore.data.first()
         return prefs[DISTANCE_UNIT_KEY] ?: "METRIC"
+    }
+
+    /** Persists the last successful nearby-POI snapshot for offline Overpass fallback. */
+    suspend fun saveNearbySnapshot(snapshot: NearbyPoiSnapshot) {
+        runCatching {
+            val encoded = json.encodeToString(NearbyPoiSnapshot.serializer(), snapshot)
+            dataStore.edit { preferences ->
+                preferences[NEARBY_SNAPSHOT_KEY] = encoded
+            }
+        }
+    }
+
+    /** Loads the last nearby snapshot, or null when missing/corrupt. */
+    suspend fun loadNearbySnapshot(): NearbyPoiSnapshot? {
+        val prefs = dataStore.data.first()
+        val raw = prefs[NEARBY_SNAPSHOT_KEY] ?: return null
+        return runCatching {
+            json.decodeFromString(NearbyPoiSnapshot.serializer(), raw)
+        }.getOrNull()
     }
 }

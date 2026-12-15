@@ -55,6 +55,7 @@ import com.findme.app.data.LocationStore
 import com.findme.app.data.SearchHistoryStore
 import com.findme.app.data.SearchHistoryEntry
 import com.findme.app.data.NearbyPoi
+import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.PlaceInfo
 import com.findme.app.data.BookmarkStore
 import com.findme.app.data.BookmarkedPlace
@@ -86,6 +87,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var location by remember { mutableStateOf<LocationCoordinates?>(null) }
     var placeInfo by remember { mutableStateOf<PlaceInfo?>(null) }
     var nearbyPois by remember { mutableStateOf<List<NearbyPoi>>(emptyList()) }
+    var nearbyFromCache by remember { mutableStateOf(false) }
     var isPlaceLoading by remember { mutableStateOf(false) }
     var isNearbyLoading by remember { mutableStateOf(false) }
     var focusCoordinates by remember { mutableStateOf<LocationCoordinates?>(null) }
@@ -107,7 +109,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
-    var mapStyle by remember { mutableStateOf(MapStyle.STANDARD) }
+    var mapStyle by remember { mutableStateOf(MapStyle.AUTO) }
     /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
     var prefsRestored by remember { mutableStateOf(false) }
 
@@ -138,11 +140,27 @@ fun LocationScreen(isDarkMode: Boolean) {
         }
         isPlaceLoading = false
 
-        // Fetch nearby POIs
-        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
-            nearbyPois = pois
+        // Fetch nearby POIs (falls back to in-memory / DataStore snapshot when Overpass fails)
+        nearbyFromCache = false
+        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { result ->
+            nearbyPois = result.pois
+            nearbyFromCache = result.fromCache
+            if (!result.fromCache) {
+                val snapshot = repository.peekNearbySnapshot()
+                if (snapshot != null) {
+                    LocationStore.saveNearbySnapshot(snapshot)
+                }
+            }
         }.onFailure { err ->
-            nearbyError = err.message ?: "Failed to load nearby places"
+            val persisted = LocationStore.loadNearbySnapshot()
+            if (persisted != null && nearbyCacheMatches(persisted, lat, lon, nearbyRadius, nearbyCategory)) {
+                repository.seedNearbySnapshot(persisted)
+                nearbyPois = persisted.pois
+                nearbyFromCache = true
+                nearbyError = null
+            } else {
+                nearbyError = err.message ?: "Failed to load nearby places"
+            }
         }
         isNearbyLoading = false
 
@@ -267,12 +285,17 @@ fun LocationScreen(isDarkMode: Boolean) {
         // initial load
         bookmarks = BookmarkStore.loadBookmarks()
         recentSearches = SearchHistoryStore.loadSearchHistory()
-        // Restore persisted map style and distance unit before enabling preference writes
+        // Restore persisted map style and distance unit before enabling preference writes.
+        // Legacy "Standard" followed system dark tiles; migrate those installs to Auto.
         scope.launch {
             val savedStyle = LocationStore.loadMapStyle()
-            mapStyle = MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.STANDARD
+            mapStyle = when (savedStyle) {
+                "Standard" -> MapStyle.AUTO
+                else -> MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
+            }
             val savedUnit = LocationStore.loadDistanceUnit()
             distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
+            LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
             prefsRestored = true
         }
     }
@@ -338,7 +361,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             .height(48.dp),
                         enabled = !isPlaceLoading && !isNearbyLoading
                     ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = null)
+                        Icon(Icons.Filled.MyLocation, contentDescription = "Get GPS location")
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isPlaceLoading || isNearbyLoading) "Locating..." else "Get GPS Location")
                     }
@@ -597,6 +620,13 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (nearbyFromCache) {
+                                    Text(
+                                        "Showing cached results — Overpass unreachable",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
                                 DistanceUnitToggle(
                                     selected = distanceUnit,
                                     onSelect = { distanceUnit = it }

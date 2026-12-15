@@ -65,6 +65,7 @@ data class OverpassElement(
     val tags: Map<String, String> = emptyMap()
 )
 
+@Serializable
 data class NearbyPoi(
     val name: String,
     val category: String,
@@ -72,6 +73,41 @@ data class NearbyPoi(
     val longitude: Double,
     val distanceMeters: Double = 0.0
 )
+
+/** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
+data class NearbyFetchResult(
+    val pois: List<NearbyPoi>,
+    val fromCache: Boolean = false
+)
+
+/** Persisted last-successful nearby list for offline / Overpass-outage fallback. */
+@Serializable
+data class NearbyPoiSnapshot(
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Int,
+    val category: String,
+    val pois: List<NearbyPoi>,
+    val cachedAt: Long = System.currentTimeMillis()
+)
+
+/** True when [snapshot] may be reused for the requested query (5-decimal coord match). */
+fun nearbyCacheMatches(
+    snapshot: NearbyPoiSnapshot,
+    latitude: Double,
+    longitude: Double,
+    radiusMeters: Int,
+    category: String
+): Boolean {
+    val latKey = String.format(Locale.US, "%.5f", latitude)
+    val lonKey = String.format(Locale.US, "%.5f", longitude)
+    val snapLat = String.format(Locale.US, "%.5f", snapshot.latitude)
+    val snapLon = String.format(Locale.US, "%.5f", snapshot.longitude)
+    return latKey == snapLat &&
+        lonKey == snapLon &&
+        snapshot.radiusMeters == radiusMeters &&
+        snapshot.category.equals(category, ignoreCase = true)
+}
 
 fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val r = 6371000.0
