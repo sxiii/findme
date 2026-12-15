@@ -60,4 +60,29 @@ class SearchHistoryStoreTest {
     fun maxEntries_isTen() {
         assertEquals(10, SearchHistoryStore.MAX_ENTRIES)
     }
+
+    @Test
+    fun addSearchEntry_preservesPlaceLabel() {
+        val labeled = SearchHistoryEntry(
+            latitude = 40.7580,
+            longitude = -73.9855,
+            searchedAt = 5L,
+            label = "Times Square, New York"
+        )
+        val result = SearchHistoryStore.addSearchEntry(emptyList(), labeled)
+        assertEquals(1, result.size)
+        assertEquals("Times Square, New York", result[0].label)
+    }
+
+    @Test
+    fun addSearchEntry_duplicateKeepsNewerLabel() {
+        val existing = listOf(
+            SearchHistoryEntry(40.7580, -73.9855, searchedAt = 1L, label = "Old label")
+        )
+        val updated = SearchHistoryEntry(40.7580, -73.9855, searchedAt = 2L, label = "Times Square")
+        val result = SearchHistoryStore.addSearchEntry(existing, updated)
+        assertEquals(1, result.size)
+        assertEquals("Times Square", result[0].label)
+        assertEquals(2L, result[0].searchedAt)
+    }
 }

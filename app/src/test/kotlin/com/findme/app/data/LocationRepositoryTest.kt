@@ -123,4 +123,11 @@ class LocationRepositoryTest {
         assertNull(ErrorMessages.validateCoordinates("90", "180"))
         assertNull(ErrorMessages.validateCoordinates("0", "0"))
     }
+
+    @Test
+    fun testSearchPlace_rejectsShortQuery() {
+        val result = runBlocking { repository.searchPlace("ab") }
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("at least 3") == true)
+    }
 }

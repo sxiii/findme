@@ -97,6 +97,7 @@ fun LocationScreen(isDarkMode: Boolean) {
 
     var latInput by remember { mutableStateOf("40.7128") }
     var lonInput by remember { mutableStateOf("-74.0060") }
+    var placeQuery by remember { mutableStateOf("") }
     var geoHackProviders by remember { mutableStateOf<List<GeoHackProviderLinks>>(emptyList()) }
     var isGeoHackLoading by remember { mutableStateOf(false) }
     var geoHackError by remember { mutableStateOf<String?>(null) }
@@ -129,15 +130,13 @@ fun LocationScreen(isDarkMode: Boolean) {
         nearbyError = null
         geoHackError = null
 
-        // Fetch place info (honor forceReload so Retry bypasses reverse-geocode cache)
-        fetchPlaceInfo(scope, repository, lat, lon, forceReload = forceReload) { info, err ->
-            if (info != null) {
-                placeInfo = info
-            } else {
-                placeError = err
-            }
-            isPlaceLoading = false
+        // Await reverse-geocode so history labels and UI stay in sync with the result.
+        repository.reverseGeocode(lat, lon, forceReload = forceReload).onSuccess { info ->
+            placeInfo = info
+        }.onFailure { err ->
+            placeError = err.message ?: "Failed to look up this place"
         }
+        isPlaceLoading = false
 
         // Fetch nearby POIs
         repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { pois ->
@@ -174,7 +173,14 @@ fun LocationScreen(isDarkMode: Boolean) {
         searchJob = scope.launch {
             if (useGPS) {
                 // Request GPS and then search with those coordinates
-                requestLocationUpdate(context, scope) { glat, glon ->
+                requestLocationUpdate(context, scope) { glat, glon, usedFallback ->
+                    if (usedFallback) {
+                        Toast.makeText(
+                            context,
+                            "GPS unavailable — showing New York City as a demo location.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     scope.launch {
                         location = LocationCoordinates(glat, glon)
                         latInput = String.format(Locale.US, "%.6f", glat)
@@ -196,11 +202,15 @@ fun LocationScreen(isDarkMode: Boolean) {
                         latInput = String.format(Locale.US, "%.6f", targetLat)
                         lonInput = String.format(Locale.US, "%.6f", targetLon)
                         LocationStore.saveLastLocation(targetLat, targetLon)
-                        if (recordHistory) SearchHistoryStore.saveSearch(targetLat, targetLon)
-                        recentSearches = SearchHistoryStore.loadSearchHistory()
                     }
                     // Use provided or current location
                     performSearchForCoordinates(targetLat, targetLon, forceReload)
+                    // Persist history after reverse-geocode so chips can show place names.
+                    if (recordHistory && lat != null && lon != null) {
+                        val label = placeInfo?.displayName
+                        SearchHistoryStore.saveSearch(targetLat, targetLon, label = label)
+                        recentSearches = SearchHistoryStore.loadSearchHistory()
+                    }
                 } else {
                     // If no location available, try to parse manual inputs as fallback
                     try {
@@ -333,7 +343,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         Text(if (isPlaceLoading || isNearbyLoading) "Locating..." else "Get GPS Location")
                     }
 
-                    // Manual Coordinate Search Card
+                    // Place-name + manual coordinate search
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -343,7 +353,68 @@ fun LocationScreen(isDarkMode: Boolean) {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                "Or Search Custom Coordinates",
+                                "Search by place name",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            OutlinedTextField(
+                                value = placeQuery,
+                                onValueChange = { placeQuery = it },
+                                label = { Text("Place or address") },
+                                placeholder = { Text("e.g. Times Square") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            Button(
+                                onClick = {
+                                    val query = placeQuery.trim()
+                                    if (query.length < 3) {
+                                        placeError = "Enter at least 3 characters to search by place name."
+                                        nearbyError = null
+                                        return@Button
+                                    }
+                                    searchJob?.cancel()
+                                    searchJob = scope.launch {
+                                        isPlaceLoading = true
+                                        isNearbyLoading = true
+                                        placeError = null
+                                        nearbyError = null
+                                        repository.searchPlace(query).onSuccess { info ->
+                                            placeInfo = info
+                                            location = info.coordinates
+                                            latInput = String.format(Locale.US, "%.6f", info.coordinates.latitude)
+                                            lonInput = String.format(Locale.US, "%.6f", info.coordinates.longitude)
+                                            LocationStore.saveLastLocation(
+                                                info.coordinates.latitude,
+                                                info.coordinates.longitude
+                                            )
+                                            SearchHistoryStore.saveSearch(
+                                                info.coordinates.latitude,
+                                                info.coordinates.longitude,
+                                                label = info.displayName
+                                            )
+                                            recentSearches = SearchHistoryStore.loadSearchHistory()
+                                            performSearchForCoordinates(
+                                                info.coordinates.latitude,
+                                                info.coordinates.longitude
+                                            )
+                                        }.onFailure { err ->
+                                            placeError = err.message ?: "Place search failed"
+                                            isPlaceLoading = false
+                                            isNearbyLoading = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !isPlaceLoading && !isNearbyLoading
+                            ) {
+                                Text("Search Place")
+                            }
+
+                            HorizontalDivider()
+
+                            Text(
+                                "Or search custom coordinates",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -433,7 +504,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     recentSearches.forEach { entry ->
                                         val lat = String.format(Locale.US, "%.6f", entry.latitude)
                                         val lon = String.format(Locale.US, "%.6f", entry.longitude)
-                                        val label = "$lat, $lon"
+                                        val label = recentSearchChipLabel(entry)
                                         FilterChip(
                                             selected = false,
                                             onClick = {
@@ -441,7 +512,13 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 lonInput = lon
                                                 performSearch(lat = entry.latitude, lon = entry.longitude)
                                             },
-                                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                            label = {
+                                                Text(
+                                                    label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         )
                                     }
                                 }
@@ -942,7 +1019,7 @@ private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
 private fun requestLocationUpdate(
     context: Context,
     scope: CoroutineScope,
-    onLocation: (Double, Double) -> Unit
+    onLocation: (Double, Double, Boolean) -> Unit
 ) {
     scope.launch {
         try {
@@ -954,40 +1031,32 @@ private fun requestLocationUpdate(
             ) {
                 fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                     if (location != null) {
-                        onLocation(location.latitude, location.longitude)
+                        onLocation(location.latitude, location.longitude, false)
                     } else {
                         // No last location known — fall back to a default so the
                         // screen never stays stuck in a loading state.
-                        onLocation(40.7128, -74.0060) // Fallback to NYC for demo
+                        onLocation(40.7128, -74.0060, true) // Fallback to NYC for demo
                     }
                 }.addOnFailureListener {
-                    onLocation(40.7128, -74.0060) // Fallback
+                    onLocation(40.7128, -74.0060, true) // Fallback
                 }
             } else {
-                onLocation(40.7128, -74.0060) // Permission not granted: fallback
+                onLocation(40.7128, -74.0060, true) // Permission not granted: fallback
             }
         } catch (e: Exception) {
-            onLocation(40.7128, -74.0060) // Fallback
+            onLocation(40.7128, -74.0060, true) // Fallback
         }
     }
 }
 
-private fun fetchPlaceInfo(
-    scope: CoroutineScope,
-    repository: LocationRepository,
-    latitude: Double,
-    longitude: Double,
-    forceReload: Boolean = false,
-    onResult: (PlaceInfo?, String?) -> Unit
-) {
-    scope.launch {
-        val result = repository.reverseGeocode(latitude, longitude, forceReload = forceReload)
-        result.onSuccess { info ->
-            onResult(info, null)
-        }.onFailure { error ->
-            onResult(null, error.message ?: "Unknown error")
-        }
+/** Prefer a short place label on recent-search chips; fall back to coordinates. */
+private fun recentSearchChipLabel(entry: SearchHistoryEntry): String {
+    val named = entry.label?.trim().orEmpty()
+    if (named.isNotEmpty()) {
+        val short = named.substringBefore(',').trim().ifEmpty { named }
+        return if (short.length <= 28) short else short.take(27) + "…"
     }
+    return String.format(Locale.US, "%.4f, %.4f", entry.latitude, entry.longitude)
 }
 
 /** Returns a category icon for common OSM POI amenity/shop/tourism values. */

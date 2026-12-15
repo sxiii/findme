@@ -48,9 +48,9 @@
 - [x] **"Clear All" for recent searches**: "Clear All" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
 - [x] **Category filtering fixed (Overpass)**: `getNearbyPois()` now fetches all named POIs server-side (`[name]`) and filters categories client-side via `poiCategory.matches()`, replacing the old ANDed bracketed keyword list that returned empty results for food/transit/pharmacy/grocery searches. Regression test added in `BookmarkStoreTest` (newest-first ordering) and query comments document the Overpass semantics.
 - [x] **Bookmark order fixed**: `BookmarkStore.loadBookmarks()` now sorts by `savedAt` descending, matching `filterBookmarks()` and the documented newest-first contract.
-- [ ] **Forward geocode / place-name search**: let users type "Times Square" instead of only lat/lon (Nominatim search API).
-- [ ] **Recent search labels**: store and show place display names on chips instead of raw coordinates.
-- [ ] **GPS fallback transparency**: toast when FusedLocation falls back to NYC so users know the pin is not their real location.
+- [x] **Forward geocode / place-name search**: `LocationRepository.searchPlace` + place-name field on Location tab (Nominatim search API).
+- [x] **Recent search labels**: `SearchHistoryEntry.label` persisted; chips prefer short place names over raw coordinates.
+- [x] **GPS fallback transparency**: toast when FusedLocation falls back to NYC so users know the pin is not their real location.
 - [ ] **Dark mode system sync**: respect system dark theme for the map Standard style without requiring a manual Layers cycle.
 - [ ] **Offline / cached POI snapshot**: keep last successful nearby list for the last coordinate when Overpass is unreachable.
 - [ ] **Accessibility**: contentDescription audit + TalkBack traversal order for POI action icon row.

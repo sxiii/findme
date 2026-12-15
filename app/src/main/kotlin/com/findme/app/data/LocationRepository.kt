@@ -5,6 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
@@ -266,6 +267,69 @@ class LocationRepository {
             "https://overpass-api.de/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter"
         )
+    }
+
+    @kotlinx.serialization.Serializable
+    data class SearchResult(
+        val lat: String? = null,
+        val lon: String? = null,
+        @kotlinx.serialization.SerialName("display_name")
+        val displayName: String? = null
+    )
+
+    /**
+     * Searches for the best-matching place by name using the Nominatim search API.
+     * Returns [PlaceInfo] for the first result, or a 404-style error when no match
+     * is found. Cancellation propagates like other repository calls.
+     */
+    suspend fun searchPlace(query: String): Result<PlaceInfo> = withContext(Dispatchers.IO) {
+        try {
+            val trimmed = query.trim()
+            require(trimmed.length >= 3) { "Search query must be at least 3 characters long." }
+
+            val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+            val url = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&addressdetails=1&limit=1"
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("User-Agent", "FindMe/1.0")
+                .build()
+
+            val body = executeCancellable(request) { response ->
+                if (!response.isSuccessful) {
+                    throw HttpStatusException(response.code)
+                }
+                response.body?.string()
+                    ?: throw Exception("Nominatim search returned an empty response. Try again.")
+            }
+
+            val results = json.decodeFromString(ListSerializer(SearchResult.serializer()), body)
+            if (results.isEmpty()) {
+                return@withContext Result.failure(Exception(ErrorMessages.forHttp(404, "Nominatim")))
+            }
+
+            val first = results.first()
+            val lat = first.lat?.toDoubleOrNull()
+            val lon = first.lon?.toDoubleOrNull()
+            if (lat == null || lon == null) {
+                return@withContext Result.failure(Exception("Nominatim returned an incomplete result for this place."))
+            }
+
+            val display = first.displayName?.takeIf { it.isNotBlank() } ?: trimmed
+            Result.success(
+                PlaceInfo(
+                    coordinates = LocationCoordinates(lat, lon),
+                    address = display,
+                    description = display,
+                    displayName = display
+                )
+            )
+        } catch (e: HttpStatusException) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(Exception(ErrorMessages.forHttp(e.code, "Nominatim")))
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(Exception(ErrorMessages.forThrowable(e)))
+        }
     }
 
     private class HttpStatusException(val code: Int) : Exception("HTTP $code")

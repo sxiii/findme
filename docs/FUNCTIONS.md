@@ -44,11 +44,11 @@ purpose, inputs, outputs, and error behavior.
 ## UI Layer — `com.findme.app.ui.screens`
 
 ### LocationScreen(isDarkMode: Boolean)
-**Purpose:** Main screen: GPS location button, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab.
+**Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab.
 **Inputs:** isDarkMode flag.
 **Outputs:** Compose UI.
-**Errors:** Location permission denied → permission dialog; invalid coordinates → error card; API failures → error text.
-**Side effects:** Requests location permissions, calls Nominatim/Overpass/GeoHack over the network, launches map intents.
+**Errors:** Location permission denied → permission dialog; invalid coordinates / empty place query → error card; API failures → error text.
+**Side effects:** Requests location permissions, calls Nominatim (search + reverse)/Overpass/GeoHack over the network, launches map intents. Recent-search chips prefer a stored place label when present.
 
 ### performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) [suspend, local to LocationScreen]
 **Purpose:** Fetch place info (reverse geocode), nearby POIs, and GeoHack provider links for the given coordinates, updating the place/nearby/GeoHack loading and error states.
@@ -65,11 +65,11 @@ purpose, inputs, outputs, and error behavior.
 **Side effects:** Cancels the previous search job; on GPS success saves the coordinate to `LocationStore`. Tapping a bookmark in the Saved tab calls `performSearch(lat, lon)` and switches to the Location tab.
 
 ### requestLocationUpdate(context, scope, onLocation)
-**Purpose:** Fetch last known location via FusedLocationProviderClient; fall back to NYC (40.7128, -74.0060) on failure.
-**Inputs:** Android context, coroutine scope, location callback.
-**Outputs:** Invokes `onLocation(lat, lon)` on success or fallback.
-**Errors:** Catches all exceptions and falls back to NYC.
-**Side effects:** May trigger location system dialog.
+**Purpose:** Fetch last known location via FusedLocationProviderClient; fall back to NYC (40.7128, -74.0060) on failure/missing fix/denied permission.
+**Inputs:** Android context, coroutine scope, location callback `(lat, lon, usedFallback)`.
+**Outputs:** Invokes `onLocation(lat, lon, usedFallback)` — `usedFallback` is `false` for a real GPS fix and `true` for the NYC demo fallback.
+**Errors:** Catches all exceptions and falls back to NYC with `usedFallback = true`.
+**Side effects:** May trigger location system dialog. Callers should toast when `usedFallback` is true so the user knows the pin is not their real location.
 
 ### fetchPlaceInfo(scope, repository, latitude, longitude, onResult)
 **Purpose:** Call `repository.reverseGeocode(lat, lon)` and deliver `PlaceInfo` or error string to callback.
@@ -86,6 +86,13 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** `Result.success(PlaceInfo)` or `Result.failure(Exception)`.
 **Errors:** Non-200 HTTP, empty body, JSON decode failure, network error, timeout.
 **Side effects:** HTTP GET to nominatim.openstreetmap.org with `User-Agent: FindMe/1.0`. The OkHttp client uses a 10 s connect, 20 s read, and 30 s call timeout; the call is cancellable via coroutine cancellation. A small in-memory cache (`reverseCache`) holds results keyed by `(latitude, longitude)` so repeated lookups for the same coordinates (e.g. when only the POI radius/category changes) return instantly without re-hitting Nominatim unless `forceReload` is true.
+
+### LocationRepository.searchPlace(query: String): Result<PlaceInfo>
+**Purpose:** Forward-geocode a place name / address via the Nominatim search API and return the best match as `PlaceInfo`.
+**Inputs:** free-text query (trimmed; must be at least 3 characters).
+**Outputs:** `Result.success(PlaceInfo)` for the first Nominatim hit, or `Result.failure(Exception)` when empty / incomplete / HTTP / transport failure.
+**Errors:** Query shorter than 3 characters → `IllegalArgumentException` mapped via `ErrorMessages.forThrowable`; HTTP errors via `ErrorMessages.forHttp`; empty result list treated as HTTP 404 semantics.
+**Side effects:** HTTP GET to `nominatim.openstreetmap.org/search` with `User-Agent: FindMe/1.0`, `limit=1`, URL-encoded `q`. Cancellable like other repository calls. Does not write to `reverseCache` (caller may reverse-geocode the returned coordinates separately if needed).
 
 ### LocationRepository.getNearbyPois(latitude, longitude, radiusMeters, limit, category): Result<List<NearbyPoi>>
 **Purpose:** Fetch nearby named POIs within `radiusMeters` via the Overpass API, trying a mirror endpoint on failure. Results are ranked locally by Haversine distance and capped at `limit`.
@@ -227,5 +234,5 @@ purpose, inputs, outputs, and error behavior.
 | `OverpassElement` | id: Long, lat: Double, lon: Double, tags: Map<String,String> |
 | `GeoHackPageLink` | label: String, url: String |
 | `GeoHackProviderLinks` | provider: String, map: List<GeoHackPageLink>, satellite: List<GeoHackPageLink>, other: List<GeoHackPageLink>, reliability: GeoHackReliability, sourceName: String |
-| `SearchHistoryEntry` | latitude: Double, longitude: Double, searchedAt: Long |
-| `SearchHistoryStore` | init(context), saveSearch(latitude, longitude), loadSearchHistory(), clearSearchHistory(), addSearchEntry(existing, entry, max) |
+| `SearchHistoryEntry` | latitude: Double, longitude: Double, searchedAt: Long, label: String? = null |
+| `SearchHistoryStore` | init(context), saveSearch(latitude, longitude, label: String? = null), loadSearchHistory(), clearSearchHistory(), addSearchEntry(existing, entry, max) |

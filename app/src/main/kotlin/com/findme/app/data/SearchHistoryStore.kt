@@ -11,12 +11,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-/** A single recent-search entry: coordinates plus when it was searched. */
+/** A single recent-search entry: coordinates, optional place label, and when it was searched. */
 @Serializable
 data class SearchHistoryEntry(
     val latitude: Double,
     val longitude: Double,
-    val searchedAt: Long = System.currentTimeMillis()
+    val searchedAt: Long = System.currentTimeMillis(),
+    /** Human-readable place name when known (forward geocode / reverse geocode); null for legacy entries. */
+    val label: String? = null
 )
 
 /**
@@ -47,8 +49,12 @@ object SearchHistoryStore {
         get() = store ?: error("SearchHistoryStore not initialized. Call SearchHistoryStore.init(context) first.")
 
     /** Records a search, newest first, replacing any exact-coordinate duplicate. Cap [MAX_ENTRIES]. */
-    suspend fun saveSearch(latitude: Double, longitude: Double) {
-        val entry = SearchHistoryEntry(latitude, longitude)
+    suspend fun saveSearch(latitude: Double, longitude: Double, label: String? = null) {
+        val entry = SearchHistoryEntry(
+            latitude = latitude,
+            longitude = longitude,
+            label = label?.trim()?.takeIf { it.isNotEmpty() }
+        )
         dataStore.edit { preferences ->
             val existing = loadFromPreferences(preferences)
             val updated = addSearchEntry(existing, entry)
