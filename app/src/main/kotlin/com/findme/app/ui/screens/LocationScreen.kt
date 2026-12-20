@@ -40,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -594,7 +595,21 @@ fun LocationScreen(isDarkMode: Boolean) {
                             nearbyPois = nearbyPois,
                             focusCoordinates = focusCoordinates,
                             initialMapStyle = mapStyle,
-                            onMapStyleChange = { mapStyle = it }
+                            onMapStyleChange = { mapStyle = it },
+                            onShareMap = {
+                                val lat = info.coordinates.latitude
+                                val lon = info.coordinates.longitude
+                                val shareText = buildString {
+                                    appendLine(info.displayName)
+                                    appendLine("Decimal: ${String.format(Locale.US, "%.6f", lat)}, ${String.format(Locale.US, "%.6f", lon)}")
+                                    appendLine("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
+                                }
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share map view"))
+                            }
                         )
 
                         val nearbyCategories = listOf(
@@ -1304,6 +1319,13 @@ private fun PoiRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                poi.openingHours?.let {
+                    Text(
+                        text = "• $it",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
             Text(
                 text =
@@ -1313,7 +1335,9 @@ private fun PoiRow(
             )
         }
         Row(
-            modifier = Modifier.wrapContentSize(),
+            modifier = Modifier
+                .wrapContentSize()
+                .semantics(mergeDescendants = true) {},
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

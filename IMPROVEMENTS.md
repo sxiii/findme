@@ -54,6 +54,6 @@
 - [x] **Forward geocode / place-name search**: `LocationRepository.searchPlace` + place-name field on Location tab (Nominatim search API).
 - [x] **Recent search labels**: `SearchHistoryEntry.label` persisted; chips prefer short place names over raw coordinates.
 - [x] **GPS fallback transparency**: toast when FusedLocation falls back to NYC so users know the pin is not their real location.
-- [ ] **Accessibility (remaining)**: TalkBack traversal order / semantics for POI action icon row and tab pager.
-- [ ] **Share current map view**: one-tap share of lat/lon + place name + OpenStreetMap link from the map FAB area.
-- [ ] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.
+- [x] **Accessibility (remaining)**: TalkBack traversal order / semantics for POI action icon row and tab pager.
+- [x] **Share current map view**: one-tap share of lat/lon + place name + OpenStreetMap link from the map FAB area.
+- [x] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.

@@ -26,9 +26,9 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** Compose UI.
 **Errors:** None.
 
-### MapView(latitude: Double, longitude: Double, isDarkMode: Boolean, modifier: Modifier, nearbyPois, focusCoordinates, initialMapStyle, onMapStyleChange)
-**Purpose:** Embedded Leaflet map in an Android WebView, centered on the given coordinates, with a marker, optional nearby POI markers, style switcher, and an "Open in Maps" FAB.
-**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional nearbyPois, optional focusCoordinates, optional initialMapStyle (Auto/Standard/Dark/Topo), optional `onMapStyleChange: (MapStyle) -> Unit` so the parent can persist style changes made via the in-map Layers button.
+### MapView(latitude: Double, longitude: Double, isDarkMode: Boolean, modifier: Modifier, nearbyPois, focusCoordinates, initialMapStyle, onMapStyleChange, onShareMap)
+**Purpose:** Embedded Leaflet map in an Android WebView, centered on the given coordinates, with a marker, optional nearby POI markers, style switcher, an "Open in Maps" FAB, and a "Share map view" button.
+**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional nearbyPois, optional focusCoordinates, optional initialMapStyle (Auto/Standard/Dark/Topo), optional `onMapStyleChange: (MapStyle) -> Unit` so the parent can persist style changes made via the in-map Layers button, optional `onShareMap: () -> Unit` invoked when the user taps the share button to share the current map view (coordinates + OpenStreetMap link).
 **Outputs:** Compose UI.
 **Errors:** WebView load errors are caught and shown as a bottom error banner; tile load errors are logged to console.
 **Side effects:** Loads remote Leaflet CSS/JS from cdnjs; OpenStreetMap tiles from tile.openstreetmap.org; invokes `onMapStyleChange` when the user cycles Auto/Standard/Dark/Topo.
@@ -250,7 +250,7 @@ purpose, inputs, outputs, and error behavior.
 | `PlaceInfo` | coordinates, address: String, description: String, displayName: String |
 | `AddressInfo` | road, suburb, city, town, county, state, postcode, country, countryCode (all nullable) |
 | `ReverseGeocodeResult` | address: AddressInfo, lat: String, lon: String, displayName: String |
-| `NearbyPoi` | name: String, category: String, latitude: Double, longitude: Double, distanceMeters: Double |
+| `NearbyPoi` | name: String, category: String, latitude: Double, longitude: Double, distanceMeters: Double, openingHours: String? |
 | `NearbyFetchResult` | pois: List<NearbyPoi>, fromCache: Boolean |
 | `NearbyPoiSnapshot` | latitude: Double, longitude: Double, radiusMeters: Int, category: String, pois: List<NearbyPoi>, cachedAt: Long |
 | `OverpassResponse` | elements: List<OverpassElement> |

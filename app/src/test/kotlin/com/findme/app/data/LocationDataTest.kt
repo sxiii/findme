@@ -4,6 +4,7 @@ import org.junit.Test
 import org.junit.Assert.*
 import com.findme.app.data.CoordinateFormat
 import com.findme.app.data.DistanceUnit
+import com.findme.app.data.NearbyPoi
 import com.findme.app.data.compassDirection
 import com.findme.app.data.dms
 import com.findme.app.data.equirectangularMeters
@@ -199,5 +200,30 @@ class LocationDataTest {
         assertFalse(nearbyCacheMatches(snapshot, 40.7128, -74.0060, 1000, "all"))
         assertFalse(nearbyCacheMatches(snapshot, 41.0, -74.0060, 500, "all"))
         assertFalse(nearbyCacheMatches(snapshot, 40.7128, -74.0060, 500, "transit"))
+    }
+
+    @Test
+    fun nearbyPoi_openingHours_defaultsToNull() {
+        val poi = NearbyPoi(
+            name = "Cafe",
+            category = "cafe",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            distanceMeters = 120.0
+        )
+        assertNull(poi.openingHours)
+    }
+
+    @Test
+    fun nearbyPoi_openingHours_isPreserved() {
+        val poi = NearbyPoi(
+            name = "Cafe",
+            category = "cafe",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            distanceMeters = 120.0,
+            openingHours = "Mo-Fr 09:00-17:00"
+        )
+        assertEquals("Mo-Fr 09:00-17:00", poi.openingHours)
     }
 }
