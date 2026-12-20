@@ -202,7 +202,8 @@ class LocationRepository {
                     category = categoryTag.replaceFirstChar { it.uppercase() },
                     latitude = lat,
                     longitude = lon,
-                    distanceMeters = dist
+                    distanceMeters = dist,
+                    openingHours = elem.tags["opening_hours"]?.takeIf { it.isNotBlank() }
                 )
             }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
                 .sortedBy { it.distanceMeters }

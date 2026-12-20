@@ -71,7 +71,8 @@ data class NearbyPoi(
     val category: String,
     val latitude: Double,
     val longitude: Double,
-    val distanceMeters: Double = 0.0
+    val distanceMeters: Double = 0.0,
+    val openingHours: String? = null
 )
 
 /** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */

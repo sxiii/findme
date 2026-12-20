@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,7 +40,8 @@ fun MapView(
     nearbyPois: List<NearbyPoi> = emptyList(),
     focusCoordinates: LocationCoordinates? = null,
     initialMapStyle: MapStyle = MapStyle.AUTO,
-    onMapStyleChange: (MapStyle) -> Unit = {}
+    onMapStyleChange: (MapStyle) -> Unit = {},
+    onShareMap: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -190,6 +192,8 @@ fun MapView(
             Spacer(modifier = Modifier.width(4.dp))
             Text(mapStyle.label, style = MaterialTheme.typography.labelSmall)
         }
+
+        ShareButton(onShareMap = onShareMap)
 
         SmallFloatingActionButton(
             onClick = {
@@ -373,4 +377,23 @@ private fun openInBrowser(context: Context, lat: Double, lon: Double) {
     val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
     val browserIntent = Intent(Intent.ACTION_VIEW, uri)
     context.startActivity(browserIntent)
+}
+
+/** One-tap share of the current map view: coordinates plus an OpenStreetMap link. */
+@Composable
+private fun BoxScope.ShareButton(onShareMap: (() -> Unit)?) {
+    if (onShareMap == null) return@ShareButton
+    IconButton(
+        onClick = onShareMap,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Share,
+            contentDescription = "Share map view",
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+    }
 }
