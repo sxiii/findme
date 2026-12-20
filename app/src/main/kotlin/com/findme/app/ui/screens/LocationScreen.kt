@@ -328,7 +328,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                 Tab(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
-                    text = { Text(title) }
+                    text = { Text(title) },
+                    modifier = Modifier.semantics { contentDescription = "$title tab" }
                 )
             }
         }
