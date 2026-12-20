@@ -513,7 +513,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             }
                                         },
                                         contentPadding = PaddingValues(0.dp),
-                                        modifier = Modifier.height(24.dp)
+                                        modifier = Modifier.height(24.dp).semantics {
+                                            contentDescription = "Clear all recent searches"
+                                        }
                                     ) {
                                         Text("Clear All", style = MaterialTheme.typography.labelSmall)
                                     }

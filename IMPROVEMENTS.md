@@ -31,24 +31,21 @@
 - [x] **Cancellable searches**: Introduce a single `searchJob` cancelled before every GPS/manual search and on radius/category chip changes.
 - [x] **Full launch restore**: Restore last location including place details and nearby POIs, not just the input fields.
 - [x] **POI share respects distance unit**: ensure shared POI text uses the selected metric/imperial unit.
-- [x] **Manual "Retry" button** on map and network error cards.
+- [x] **Manual \"Retry\" button** on map and network error cards.
 - [x] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.
 - [x] **Reverse-geocode cache**: cache the last reverse-geocode result per coordinate pair to avoid re-hitting Nominatim on radius/category chip changes.
 - [x] **Retry forceReload**: `reverseGeocode(..., forceReload=true)` clears the cache key so Retry actually re-fetches Nominatim.
 - [x] **Offline / cached POI snapshot**: last successful nearby list kept in-memory + DataStore; reused when Overpass fails for the same place/radius/category; UI badges cached results.
-
-## Suggested next improvements
 - [x] **Merge feature branch to main**: both `feat/improvements-dms-nearby-categories` (#1) and `feat/cron-improvements` (#2) are merged into `origin/main`; CI green at commit `a121034`.
 - [x] **Saved-tab tap triggers search**: tapping a bookmark now calls `performSearch(lat, lon)` directly and switches to the Location tab.
 - [x] **Deduplicate Overpass results**: `distinctBy { Triple(name, latitude, longitude) }` removes duplicate node/way/relation entries before sorting and capping.
 - [x] **Bounded LRU cache**: reverse-geocode cache is a 100-entry access-ordered `LinkedHashMap` with `removeEldestEntry`.
-- [x] **Update IMPROVEMENTS.md**: all completed items marked `[x]`; plan in sync with code.
 - [x] **Search history / recent searches**: `SearchHistoryStore` persists up to 10 recent searches (newest first) in DataStore; `performSearch` records each explicit-coordinate search; `SearchHistoryStore.init(context)` wired into LocationScreen.
 - [x] **POI re-center map**: tapping a nearby POI only opens an external map app; add an option to re-center the in-app Leaflet map on the tapped POI.
 - [x] **Map POI markers**: the map shows only the searched location marker; render nearby POIs as markers so users can see them spatially.
 - [x] **Recent Searches UI**: horizontal chip row under manual search shows up-to-10 recent searches; tapping a chip re-searches those coordinates.
 - [x] **Centralized coordinate validation**: manual search and GeoHack tab both route input validation through `ErrorMessages.validateCoordinates` instead of inline `require`/`toDoubleOrNull` checks.
-- [x] **"Clear All" for recent searches**: "Clear All" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
+- [x] **\"Clear All\" for recent searches**: \"Clear All\" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
 - [x] **Category filtering fixed (Overpass)**: `getNearbyPois()` now fetches all named POIs server-side (`[name]`) and filters categories client-side via `poiCategory.matches()`, replacing the old ANDed bracketed keyword list that returned empty results for food/transit/pharmacy/grocery searches. Regression test added in `BookmarkStoreTest` (newest-first ordering) and query comments document the Overpass semantics.
 - [x] **Bookmark order fixed**: `BookmarkStore.loadBookmarks()` now sorts by `savedAt` descending, matching `filterBookmarks()` and the documented newest-first contract.
 - [x] **Forward geocode / place-name search**: `LocationRepository.searchPlace` + place-name field on Location tab (Nominatim search API).
@@ -57,3 +54,9 @@
 - [x] **Accessibility (remaining)**: TalkBack traversal order / semantics for POI action icon row and tab pager.
 - [x] **Share current map view**: one-tap share of lat/lon + place name + OpenStreetMap link from the map FAB area.
 - [x] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.
+
+## Suggested next improvements
+- [ ] **Accessibility (TalkBack)**: Improve tab accessibility (contentDescription on tab icons if any, or ensuring state is announced) and ensure all icons have meaningful contentDescriptions.
+- [ ] **Battery/Data usage**: Implement a manual \"Refresh\" button for POIs that doesn't trigger a full reverse-geocode lookup, only re-fetches Overpass POIs for the current coordinates.
+- [ ] **Empty State Illustration**: Add simple iconography/vector graphics for the empty state on the Saved/Location tabs to make it feel less bare.
+- [ ] **POI distance formatting**: Ensure the distance formatter handles very small (< 1m) distances without breaking the UI.
