@@ -58,6 +58,27 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Per-section failures are written to `placeError` / `nearbyError` / `geoHackError` and shown as error cards with Retry.
 **Side effects:** Network I/O via `LocationRepository` and `GeoHackPageExtractor`. Must be called from inside the `searchJob` coroutine so cancellation propagates.
 
+### refreshNearbyPois(lat: Double, lon: Double) [suspend, local to LocationScreen]
+**Purpose:** Re-fetch Overpass nearby POIs for the current coordinates/radius/category without calling Nominatim reverse-geocode or GeoHack. Used by the Nearby "Refresh" button, nearby-error Retry, and radius/category chip changes to save battery and Nominatim quota.
+**Inputs:** latitude, longitude (current search point).
+**Outputs:** None; updates `nearbyPois`, `nearbyFromCache`, `nearbyError`, `isNearbyLoading`.
+**Errors:** Overpass failures fall back to matching in-memory/DataStore snapshot when present; otherwise set `nearbyError`.
+**Side effects:** Network I/O via `LocationRepository.getNearbyPois`; may persist a successful snapshot via `LocationStore.saveNearbySnapshot`.
+
+### refreshNearbyOnly() [local to LocationScreen]
+**Purpose:** Cancel any in-flight `searchJob` and launch `refreshNearbyPois` for the current `location`. No-op when no location is set.
+**Inputs:** None (reads `location`, `nearbyRadius`, `nearbyCategory` from screen state).
+**Outputs:** None.
+**Errors:** None at launch; failures surface via `nearbyError`.
+**Side effects:** Cancels previous search job; starts a coroutine that hits Overpass only.
+
+### EmptyStateCard(message: String, icon: ImageVector, contentDescription: String) [local to LocationScreen]
+**Purpose:** Shared empty-state card with a large outline-tinted icon and supporting message for Saved / filter / nearby empty lists.
+**Inputs:** message text, Material icon, TalkBack contentDescription.
+**Outputs:** Compose UI.
+**Errors:** None.
+**Side effects:** None.
+
 ### performSearch(useGPS: Boolean = false, lat: Double? = null, lon: Double? = null, forceReload: Boolean = false, recordHistory: Boolean = true, onDone: (() -> Unit)? = null) [local to LocationScreen]
 **Purpose:** Entry point for all searches. Cancels any in-flight `searchJob`, then either requests a GPS fix (`useGPS = true`) or searches the given coordinates / current location / manual input fields, delegating to `performSearchForCoordinates`. When `recordHistory` is false (radius/category chip changes), the search is not written to recent-search history.
 **Inputs:** optional GPS flag, optional explicit coordinates, forceReload flag, recordHistory flag, optional completion callback.
@@ -228,10 +249,10 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; assumes valid coordinates.
 **Side effects:** None.
 
-### formatDistance(meters: Double, unit: DistanceUnit): String
-**Purpose:** Format a distance for display honoring the selected unit.
-**Inputs:** distance in meters, `DistanceUnit.METRIC` or `DistanceUnit.IMPERIAL`.
-**Outputs:** e.g. "1.25 km" / "250 m", or "0.78 mi" / "820 ft".
+### formatDistance(meters: Double, unit: DistanceUnit, locale: Locale? = null): String
+**Purpose:** Format a distance for display honoring the selected unit. Guards non-finite/negative inputs, shows "< 1 m" / "< 1 ft" for sub-unit distances, and switches to km/mi before `%.0f` would round up to 1000 m / 5280 ft (e.g. 999.5 m → "1.00 km", not "1000 m").
+**Inputs:** distance in meters, `DistanceUnit.METRIC` or `DistanceUnit.IMPERIAL`, optional locale (defaults to `Locale.US`).
+**Outputs:** e.g. "1.25 km" / "250 m" / "< 1 m", or "0.78 mi" / "820 ft" / "< 1 ft"; "—" for NaN/Infinity/negative.
 **Errors:** None.
 **Side effects:** None.
 

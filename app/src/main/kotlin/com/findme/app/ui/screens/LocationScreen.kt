@@ -35,13 +35,16 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Atm
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,6 +175,46 @@ fun LocationScreen(isDarkMode: Boolean) {
             geoHackError = err.message ?: "Failed to fetch GeoHack DB"
         }
         isGeoHackLoading = false
+    }
+
+    /**
+     * Re-fetches Overpass POIs only — no Nominatim reverse-geocode or GeoHack.
+     * Used by the Nearby Refresh button, nearby-error Retry, and radius/category chips.
+     */
+    suspend fun refreshNearbyPois(lat: Double, lon: Double) {
+        isNearbyLoading = true
+        nearbyError = null
+        nearbyFromCache = false
+        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { result ->
+            nearbyPois = result.pois
+            nearbyFromCache = result.fromCache
+            if (!result.fromCache) {
+                val snapshot = repository.peekNearbySnapshot()
+                if (snapshot != null) {
+                    LocationStore.saveNearbySnapshot(snapshot)
+                }
+            }
+        }.onFailure { err ->
+            val persisted = LocationStore.loadNearbySnapshot()
+            if (persisted != null && nearbyCacheMatches(persisted, lat, lon, nearbyRadius, nearbyCategory)) {
+                repository.seedNearbySnapshot(persisted)
+                nearbyPois = persisted.pois
+                nearbyFromCache = true
+                nearbyError = null
+            } else {
+                nearbyError = err.message ?: "Failed to load nearby places"
+            }
+        }
+        isNearbyLoading = false
+    }
+
+    /** Cancels any in-flight search and refreshes Overpass POIs for the current location. */
+    fun refreshNearbyOnly() {
+        val current = location ?: return
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            refreshNearbyPois(current.latitude, current.longitude)
+        }
     }
 
     /**
@@ -576,9 +619,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         ErrorCard(
                             title = "Nearby POIs error",
                             message = err,
-                            onRetry = {
-                                performSearch(forceReload = true)
-                            }
+                            onRetry = { refreshNearbyOnly() }
                         )
                     }
 
@@ -633,11 +674,29 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    "Nearby Objects & POIs (OpenStreetMap)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Nearby Objects & POIs (OpenStreetMap)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { refreshNearbyOnly() },
+                                        enabled = location != null && !isNearbyLoading,
+                                        modifier = Modifier.size(MIN_TOUCH_TARGET)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = "Refresh nearby places",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                 if (nearbyFromCache) {
                                     Text(
                                         "Showing cached results — Overpass unreachable",
@@ -660,14 +719,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyRadius == radius,
                                             onClick = {
                                                 nearbyRadius = radius
-                                                val current = location
-                                                if (current != null) {
-                                                    performSearch(
-                                                        lat = current.latitude,
-                                                        lon = current.longitude,
-                                                        recordHistory = false
-                                                    )
-                                                }
+                                                refreshNearbyOnly()
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
                                         )
@@ -685,24 +737,17 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyCategory == value,
                                             onClick = {
                                                 nearbyCategory = value
-                                                val current = location
-                                                if (current != null) {
-                                                    performSearch(
-                                                        lat = current.latitude,
-                                                        lon = current.longitude,
-                                                        recordHistory = false
-                                                    )
-                                                }
+                                                refreshNearbyOnly()
                                             },
                                             label = { Text(label) }
                                         )
                                     }
                                 }
                                 if (nearbyPois.isEmpty() && !isNearbyLoading) {
-                                    Text(
-                                        text = "No nearby POIs found for this radius and category.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.outline
+                                    EmptyStateCard(
+                                        message = "No nearby POIs found for this radius and category.",
+                                        icon = Icons.Filled.Place,
+                                        contentDescription = "No nearby places"
                                     )
                                 } else {
                                     val originLat = location?.latitude ?: 0.0
@@ -931,21 +976,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (bookmarks.isEmpty()) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(32.dp).fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "No bookmarks saved yet.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.outline
-                                )
-                            }
-                        }
+                        EmptyStateCard(
+                            message = "No bookmarks saved yet.\nTap the bookmark icon on a place to save it here.",
+                            icon = Icons.Filled.BookmarkBorder,
+                            contentDescription = "No saved bookmarks"
+                        )
                     } else {
                         val visibleBookmarks = filterBookmarks(bookmarks, bookmarkQuery)
                         Text(
@@ -966,21 +1001,15 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                         )
                         if (visibleBookmarks.isEmpty()) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(24.dp).fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (bookmarkQuery.isBlank()) "No bookmarks saved yet." else "No saved places match your filter.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.outline
-                                    )
-                                }
-                            }
+                            EmptyStateCard(
+                                message = if (bookmarkQuery.isBlank()) {
+                                    "No bookmarks saved yet."
+                                } else {
+                                    "No saved places match your filter."
+                                },
+                                icon = Icons.Filled.BookmarkBorder,
+                                contentDescription = "No matching bookmarks"
+                            )
                         } else {
                             visibleBookmarks.forEach { bookmark ->
                                 BookmarkRow(
@@ -1025,6 +1054,42 @@ fun LocationScreen(isDarkMode: Boolean) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Shared empty-state card with a large outline-tinted icon and supporting message.
+ */
+@Composable
+private fun EmptyStateCard(
+    message: String,
+    icon: ImageVector,
+    contentDescription: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.outline
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.outline,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

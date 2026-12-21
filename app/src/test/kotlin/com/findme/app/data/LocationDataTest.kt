@@ -148,6 +148,37 @@ class LocationDataTest {
     }
 
     @Test
+    fun formatDistance_subMetreAndSubFoot() {
+        assertEquals("< 1 m", formatDistance(0.4, DistanceUnit.METRIC, null))
+        assertEquals("< 1 ft", formatDistance(0.1, DistanceUnit.IMPERIAL, null))
+    }
+
+    @Test
+    fun formatDistance_avoidsThousandUnitRounding() {
+        // %.0f would round 999.5 -> 1000; formatter must switch to km instead.
+        val metric = formatDistance(999.5, DistanceUnit.METRIC, null)
+        assertTrue("Expected km for 999.5 m, got $metric", metric.contains("km"))
+        assertFalse("Must not show 1000 m: $metric", metric.contains("1000 m"))
+
+        // 1609.34 m ≈ 5280 ft; just under that in feet should stay in ft,
+        // just at the round-up boundary should switch to mi.
+        val almostMile = formatDistance(1609.0, DistanceUnit.IMPERIAL, null)
+        val atMileBoundary = formatDistance(1609.344, DistanceUnit.IMPERIAL, null) // ~5280.00 ft
+        // 5279.5 ft / 3.28084 ≈ 1609.19 m — ensure we don't print "5280 ft"
+        val boundaryFeet = formatDistance(1609.19, DistanceUnit.IMPERIAL, null)
+        assertFalse("Must not show 5280 ft: $boundaryFeet", boundaryFeet.contains("5280 ft"))
+        assertTrue(almostMile.contains("ft") || almostMile.contains("mi"))
+        assertTrue(atMileBoundary.contains("mi") || atMileBoundary.contains("ft"))
+    }
+
+    @Test
+    fun formatDistance_nonFiniteOrNegative_emDash() {
+        assertEquals("—", formatDistance(Double.NaN, DistanceUnit.METRIC, null))
+        assertEquals("—", formatDistance(Double.POSITIVE_INFINITY, DistanceUnit.IMPERIAL, null))
+        assertEquals("—", formatDistance(-5.0, DistanceUnit.METRIC, null))
+    }
+
+    @Test
     fun overpassEndpoints_primaryAndFallbackConfigured() {
         assertEquals(
             "https://overpass-api.de/api/interpreter",

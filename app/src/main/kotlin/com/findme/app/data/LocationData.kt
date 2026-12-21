@@ -173,16 +173,29 @@ fun formatCoordinate(latitude: Double, longitude: Double, format: CoordinateForm
 
 enum class DistanceUnit { METRIC, IMPERIAL }
 
-/** Format a distance in meters, optionally localized. */
+/**
+ * Format a distance in meters, optionally localized.
+ * Non-finite or negative values render as "—". Sub-metre / sub-foot distances
+ * use "< 1 m" / "< 1 ft". Thresholds use 999.5 m / 5279.5 ft so `%.0f` never
+ * rounds up into a bare "1000 m" / "5280 ft".
+ */
 fun formatDistance(meters: Double, unit: DistanceUnit, locale: java.util.Locale?): String {
     val l = locale ?: java.util.Locale.US
+    if (!meters.isFinite() || meters < 0.0) return "—"
     return when (unit) {
-        DistanceUnit.METRIC -> if (meters >= 1000.0) String.format(l, "%.2f km", meters / 1000.0)
-                              else String.format(l, "%.0f m", meters)
+        DistanceUnit.METRIC -> when {
+            meters < 1.0 -> String.format(l, "< 1 m")
+            // 999.5 rounds to 1000 with %.0f — show km instead.
+            meters >= 999.5 -> String.format(l, "%.2f km", meters / 1000.0)
+            else -> String.format(l, "%.0f m", meters)
+        }
         DistanceUnit.IMPERIAL -> {
             val feet = meters * 3.28084
-            if (feet >= 5280.0) String.format(l, "%.2f mi", feet / 5280.0)
-            else String.format(l, "%.0f ft", feet)
+            when {
+                feet < 1.0 -> String.format(l, "< 1 ft")
+                feet >= 5279.5 -> String.format(l, "%.2f mi", feet / 5280.0)
+                else -> String.format(l, "%.0f ft", feet)
+            }
         }
     }
 }
