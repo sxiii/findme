@@ -5,6 +5,20 @@ purpose, inputs, outputs, and error behavior.
 
 ## UI Layer — `com.findme.app.ui.components`
 
+### sortNearbyPois(pois: List<NearbyPoi>, sortBy: String): List<NearbyPoi>
+**Purpose:** Sort nearby POI list by distance or name for easier browsing.
+**Inputs:** `pois` list, sort criterion (`"distance"` or `"name"`).
+**Outputs:** new sorted list (never mutates input).
+**Errors:** none; unknown sortBy falls back to distance order.
+**Side effects:** none.
+
+### bookmarkDistanceAndBearing(originLat: Double, originLon: Double, bookmark: BookmarkedPlace): Pair<Double, Double>?
+**Purpose:** Compute distance (meters) and bearing (degrees) from current location to a saved bookmark.
+**Inputs:** origin coordinates plus bookmark.
+**Outputs:** `Pair<distanceMeters, bearingDegrees>` or null when coordinates are non-finite.
+**Errors:** none; returns null for invalid input.
+**Side effects:** none.
+
 ### PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {})
 **Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, per-row copy buttons, share button, bookmark button, and an "Open in external maps" button that opens the place in Google Maps or falls back to OpenStreetMap in a browser.
 **Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName; `onBookmarkSaved` callback.
@@ -226,7 +240,6 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** Filtered `List<BookmarkedPlace>`; blank query returns the full list sorted newest-first.
 **Errors:** None.
 **Side effects:** None.
-
 
 ### LocationRepository.reverseGeocode(latitude, longitude, forceReload: Boolean = false): Result<PlaceInfo> (cancellability notes)
 **Purpose:** Same as the primary `reverseGeocode` entry above; cancellation propagates as `CancellationException` rather than a `Result` failure.

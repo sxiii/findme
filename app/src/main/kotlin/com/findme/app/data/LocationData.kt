@@ -200,6 +200,33 @@ fun formatDistance(meters: Double, unit: DistanceUnit, locale: java.util.Locale?
     }
 }
 
+/**
+ * Sort nearby POIs for display. `sortBy` is "distance" (default when unknown)
+ * or "name" (case-insensitive, stable). Returns a new list; input is untouched.
+ */
+fun sortNearbyPois(pois: List<NearbyPoi>, sortBy: String): List<NearbyPoi> =
+    when (sortBy.lowercase(Locale.US)) {
+        "name" -> pois.sortedBy { it.name.lowercase(Locale.US) }
+        else -> pois.sortedBy { it.distanceMeters }
+    }
+
+/**
+ * Distance (meters) and bearing (degrees) from an origin to a bookmark.
+ * Returns null when any coordinate is non-finite so the UI can hide the line.
+ */
+fun bookmarkDistanceAndBearing(
+    originLat: Double,
+    originLon: Double,
+    bookmark: BookmarkedPlace
+): Pair<Double, Double>? {
+    if (!originLat.isFinite() || !originLon.isFinite() ||
+        !bookmark.latitude.isFinite() || !bookmark.longitude.isFinite()
+    ) return null
+    val distance = haversineMeters(originLat, originLon, bookmark.latitude, bookmark.longitude)
+    val bearing = bearingDegrees(originLat, originLon, bookmark.latitude, bookmark.longitude)
+    return distance to bearing
+}
+
 /** Filter bookmarks by name, category, or coordinates; empty query returns all items. */
 fun filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace> {
     val normalized = query.trim().lowercase(Locale.US)

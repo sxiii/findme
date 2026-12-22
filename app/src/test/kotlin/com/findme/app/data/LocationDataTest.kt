@@ -5,6 +5,9 @@ import org.junit.Assert.*
 import com.findme.app.data.CoordinateFormat
 import com.findme.app.data.DistanceUnit
 import com.findme.app.data.NearbyPoi
+import com.findme.app.data.BookmarkedPlace
+import com.findme.app.data.sortNearbyPois
+import com.findme.app.data.bookmarkDistanceAndBearing
 import com.findme.app.data.compassDirection
 import com.findme.app.data.dms
 import com.findme.app.data.equirectangularMeters
@@ -243,6 +246,64 @@ class LocationDataTest {
             distanceMeters = 120.0
         )
         assertNull(poi.openingHours)
+    }
+
+    @Test
+    fun sortNearbyPois_byDistance_keepsOrder() {
+        val pois = listOf(
+            NearbyPoi("B", "cafe", 0.0, 0.0, 1000.0),
+            NearbyPoi("A", "cafe", 0.0, 0.0, 100.0),
+            NearbyPoi("C", "cafe", 0.0, 0.0, 500.0)
+        )
+        val sorted = sortNearbyPois(pois, "distance")
+        assertEquals(listOf(100.0, 500.0, 1000.0), sorted.map { it.distanceMeters })
+    }
+
+    @Test
+    fun sortNearbyPois_byName_caseInsensitive() {
+        val pois = listOf(
+            NearbyPoi("Bakery", "shop", 0.0, 0.0, 10.0),
+            NearbyPoi("apple", "food", 0.0, 0.0, 100.0),
+            NearbyPoi("Cafe", "cafe", 0.0, 0.0, 50.0)
+        )
+        val sorted = sortNearbyPois(pois, "name")
+        assertEquals(listOf("apple", "Bakery", "Cafe"), sorted.map { it.name })
+    }
+
+    @Test
+    fun sortNearbyPois_unknownSortBy_fallsBackToDistance() {
+        val pois = listOf(
+            NearbyPoi("B", "cafe", 0.0, 0.0, 900.0),
+            NearbyPoi("A", "cafe", 0.0, 0.0, 100.0)
+        )
+        val sorted = sortNearbyPois(pois, "bogus")
+        assertEquals(listOf(100.0, 900.0), sorted.map { it.distanceMeters })
+    }
+
+    @Test
+    fun bookmarkDistanceAndBearing_validCoordinates_returnsPair() {
+        val originLat = 40.7128
+        val originLon = -74.0060
+        val bookmark = BookmarkedPlace(latitude = 40.7484, longitude = -73.9857, name = "Empire State", category = null)
+        val result = bookmarkDistanceAndBearing(originLat, originLon, bookmark)
+        assertNotNull(result)
+        val (distance, bearing) = result!!
+        assertTrue(distance > 0.0)
+        assertTrue(bearing in 0.0..360.0)
+    }
+
+    @Test
+    fun bookmarkDistanceAndBearing_invalidOrigin_returnsNull() {
+        val bookmark = BookmarkedPlace(latitude = 1.0, longitude = 1.0, name = null, category = null)
+        assertNull(bookmarkDistanceAndBearing(Double.NaN, -74.0060, bookmark))
+        assertNull(bookmarkDistanceAndBearing(Double.POSITIVE_INFINITY, -74.0060, bookmark))
+        assertNull(bookmarkDistanceAndBearing(40.7128, Double.NEGATIVE_INFINITY, bookmark))
+    }
+
+    @Test
+    fun bookmarkDistanceAndBearing_invalidBookmark_returnsNull() {
+        assertNull(bookmarkDistanceAndBearing(40.7128, -74.0060, BookmarkedPlace(latitude = Double.NaN, longitude = 1.0, name = "X", category = null)))
+        assertNull(bookmarkDistanceAndBearing(40.7128, -74.0060, BookmarkedPlace(latitude = 1.0, longitude = Double.NaN, name = "X", category = null)))
     }
 
     @Test

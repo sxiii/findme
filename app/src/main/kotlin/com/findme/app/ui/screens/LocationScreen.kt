@@ -69,6 +69,8 @@ import com.findme.app.data.formatDistance
 import com.findme.app.data.OverpassCenter
 import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
+import com.findme.app.data.sortNearbyPois
+import com.findme.app.data.bookmarkDistanceAndBearing
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.findme.app.ui.components.MapStyle
@@ -113,6 +115,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
+    var nearbySort by remember { mutableStateOf("distance") } // "distance" or "name"
     var mapStyle by remember { mutableStateOf(MapStyle.AUTO) }
     /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
     var prefsRestored by remember { mutableStateOf(false) }
@@ -743,6 +746,23 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         )
                                     }
                                 }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf("distance" to "By distance", "name" to "By name").forEach { (value, label) ->
+                                        FilterChip(
+                                            selected = nearbySort == value,
+                                            onClick = {
+                                                nearbySort = value
+                                            },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
                                 if (nearbyPois.isEmpty() && !isNearbyLoading) {
                                     EmptyStateCard(
                                         message = "No nearby POIs found for this radius and category.",
@@ -752,7 +772,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 } else {
                                     val originLat = location?.latitude ?: 0.0
                                     val originLon = location?.longitude ?: 0.0
-                                    nearbyPois.forEach { poi ->
+                                    val sortedPois = sortNearbyPois(nearbyPois, nearbySort)
+                                    sortedPois.forEach { poi ->
                                         PoiRow(
                                             poi = poi,
                                             context = context,
@@ -1015,6 +1036,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 BookmarkRow(
                                     bookmark = bookmark,
                                     context = context,
+                                    distanceUnit = distanceUnit,
+                                    origin = location?.let { it.latitude to it.longitude },
                                     onBookmarkClick = {
                                         // Fill fields, switch to Location tab, and search immediately.
                                         latInput = String.format(Locale.US, "%.6f", bookmark.latitude)
@@ -1265,6 +1288,9 @@ private fun ProviderCard(provider: GeoHackProviderLinks, context: Context) {
 private fun BookmarkRow(
     bookmark: BookmarkedPlace,
     context: Context,
+    distanceUnit: DistanceUnit,
+    /** Current location used to show distance + compass bearing to the bookmark; null hides the line. */
+    origin: Pair<Double, Double>?,
     onBookmarkClick: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onShare: () -> Unit,
@@ -1288,16 +1314,20 @@ private fun BookmarkRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = "Source: Cached bookmark",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline
-            )
             val subtitle = buildString {
                 append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
                 bookmark.category?.let { append("  •  $it") }
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            origin?.let { (originLat, originLon) ->
+                bookmarkDistanceAndBearing(originLat, originLon, bookmark)?.let { (distance, bearing) ->
+                    Text(
+                        text = "${formatDistance(distance, distanceUnit, Locale.US)} away  •  ${compassDirection(bearing)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
         IconButton(onClick = onCopyCoordinates, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy coordinates", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
