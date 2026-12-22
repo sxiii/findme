@@ -1088,10 +1088,11 @@ fun LocationScreen(isDarkMode: Boolean) {
 private fun EmptyStateCard(
     message: String,
     icon: ImageVector,
-    contentDescription: String
+    contentDescription: String,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
@@ -1307,7 +1308,17 @@ private fun BookmarkRow(
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.primary
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f).semantics { 
+                contentDescription = "Bookmark: ${bookmark.name ?: "Unnamed place"}. " +
+                    (bookmark.category?.let { "Category $it. " } ?: "") +
+                    (origin?.let { (oLat, oLon) -> 
+                        bookmarkDistanceAndBearing(oLat, oLon, bookmark)?.let { (d, b) -> 
+                            "${formatDistance(d, distanceUnit, Locale.US)} away, bearing ${compassDirection(b)}." 
+                        } ?: "" 
+                    } ?: "")
+            }
+        ) {
             Text(
                 text = bookmark.name ?: "Unnamed place",
                 style = MaterialTheme.typography.bodyMedium,
@@ -1316,13 +1327,13 @@ private fun BookmarkRow(
             )
             val subtitle = buildString {
                 append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
-                bookmark.category?.let { append("  •  $it") }
+                bookmark.category?.let { append(" • $it") }
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             origin?.let { (originLat, originLon) ->
                 bookmarkDistanceAndBearing(originLat, originLon, bookmark)?.let { (distance, bearing) ->
                     Text(
-                        text = "${formatDistance(distance, distanceUnit, Locale.US)} away  •  ${compassDirection(bearing)}",
+                        text = "${formatDistance(distance, distanceUnit, Locale.US)} away • ${compassDirection(bearing)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1427,7 +1438,7 @@ private fun PoiRow(
             }
             Text(
                 text =
-                    "${poi.category}  •  ${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)}  •  ${compassDirection(bearingDegrees(originLatitude, originLongitude, poi.latitude, poi.longitude))}",
+                    "${poi.category} • ${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} • ${compassDirection(bearingDegrees(originLatitude, originLongitude, poi.latitude, poi.longitude))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
