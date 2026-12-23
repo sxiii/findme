@@ -780,6 +780,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             distanceUnit = distanceUnit,
                                             originLatitude = originLat,
                                             originLongitude = originLon,
+                                            bookmarks = bookmarks,
                                             onPoiClick = {
                                         // Re-center the in-app map on the tapped POI.
                                         // External maps open only via the dedicated map-open action.
@@ -1004,11 +1005,33 @@ fun LocationScreen(isDarkMode: Boolean) {
                         )
                     } else {
                         val visibleBookmarks = filterBookmarks(bookmarks, bookmarkQuery)
-                        Text(
-                            "Saved Places (${visibleBookmarks.size}/${bookmarks.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Saved Places (${visibleBookmarks.size}/${bookmarks.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (bookmarks.isNotEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            BookmarkStore.clearAll()
+                                            bookmarks = BookmarkStore.loadBookmarks()
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.height(24.dp).semantics {
+                                        contentDescription = "Clear all saved bookmarks"
+                                    }
+                                ) {
+                                    Text("Clear All", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                         OutlinedTextField(
                             value = bookmarkQuery,
                             onValueChange = { bookmarkQuery = it },
@@ -1297,8 +1320,18 @@ private fun BookmarkRow(
     onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val bookmarkDescription = buildString {
+        append("Bookmark: ${bookmark.name ?: "Unnamed place"}. ")
+        append(bookmark.category?.let { "Category $it. " } ?: "")
+        origin?.let { (oLat, oLon) -> 
+            bookmarkDistanceAndBearing(oLat, oLon, bookmark)?.let { (d, b) -> 
+                append("${formatDistance(d, distanceUnit, Locale.US)} away, bearing ${compassDirection(b)}. ")
+            }
+        }
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onBookmarkClick).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onBookmarkClick).padding(vertical = 8.dp)
+            .semantics { contentDescription = bookmarkDescription },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1309,15 +1342,7 @@ private fun BookmarkRow(
             tint = MaterialTheme.colorScheme.primary
         )
         Column(
-            modifier = Modifier.weight(1f).semantics { 
-                contentDescription = "Bookmark: ${bookmark.name ?: "Unnamed place"}. " +
-                    (bookmark.category?.let { "Category $it. " } ?: "") +
-                    (origin?.let { (oLat, oLon) -> 
-                        bookmarkDistanceAndBearing(oLat, oLon, bookmark)?.let { (d, b) -> 
-                            "${formatDistance(d, distanceUnit, Locale.US)} away, bearing ${compassDirection(b)}." 
-                        } ?: "" 
-                    } ?: "")
-            }
+            modifier = Modifier.weight(1f)
         ) {
             Text(
                 text = bookmark.name ?: "Unnamed place",
@@ -1398,6 +1423,7 @@ private fun PoiRow(
     distanceUnit: DistanceUnit,
     originLatitude: Double,
     originLongitude: Double,
+    bookmarks: List<BookmarkedPlace>,
     onPoiClick: () -> Unit,
     onOpenInMaps: () -> Unit,
     onCopyCoordinates: () -> Unit,
@@ -1405,10 +1431,23 @@ private fun PoiRow(
     onBookmarkPoi: () -> Unit
 ) {
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val bearing = bearingDegrees(originLatitude, originLongitude, poi.latitude, poi.longitude)
+    val isBookmarked = bookmarks.any { it.latitude == poi.latitude && it.longitude == poi.longitude }
+    val poiDescription = buildString {
+        append("Nearby place: ${poi.name}. ")
+        append("${poi.category}. ")
+        append("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away, bearing ${compassDirection(bearing)}. ")
+        poi.openingHours?.let { append("Opening hours: $it. ") }
+        if (nearbyFromCache) append("Cached result — Overpass unreachable. ")
+        if (isBookmarked) append("Bookmarked. ") else append("Not bookmarked. ")
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPoiClick),
+            .clickable(onClick = onPoiClick)
+            .semantics {
+                contentDescription = poiDescription
+            },
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(

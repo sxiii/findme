@@ -52,6 +52,13 @@ object BookmarkStore {
         return list.sortedByDescending { it.savedAt }
     }
 
+    /** Removes all bookmarks. */
+    suspend fun clearAll() {
+        dataStore.edit { preferences ->
+            preferences.remove(BOOKMARKS_KEY)
+        }
+    }
+
     /** Removes the bookmark matching the coordinates; returns true when one was removed. */
     suspend fun removeBookmark(latitude: Double, longitude: Double): Boolean {
         var removed = false
