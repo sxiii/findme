@@ -58,10 +58,11 @@
 ## Suggested next improvements
 - [x] **Nearby filter refresh correctness**: Pass the selected radius/category into the refresh request so Compose state changes cannot trigger a query with stale filters.
 - [x] **Destructive-action safety**: Confirm before clearing all saved bookmarks to prevent accidental data loss.
-- [ ] **Accessibility (TalkBack)**: Improve tab accessibility (contentDescription on tab icons if any, or ensuring state is announced) and ensure all icons have meaningful contentDescriptions.
+- [x] **Accessibility (TalkBack)**: Tab descriptions now announce the tab title and selected state; cached/offline POI status has an explicit announcement.
 - [x] **Battery/Data usage**: Implement a manual \"Refresh\" button for POIs that doesn't trigger a full reverse-geocode lookup, only re-fetches Overpass POIs for the current coordinates.
 - [x] **Empty State Illustration**: Add simple iconography/vector graphics for the empty state on the Saved/Location tabs to make it feel less bare.
 - [x] **POI distance formatting**: Ensure the distance formatter handles very small (< 1m) distances without breaking the UI.
+- [x] **Cached refresh correctness**: Nearby refresh fallback now matches the requested radius/category rather than stale Compose state.
 - [ ] **Offline mode**: Add a visible offline mode and allow browsing persisted searches/bookmarks without attempting network calls.
 - [ ] **Map performance**: Cluster POI markers and reduce WebView work for large result sets.
 - [ ] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.

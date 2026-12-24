@@ -205,7 +205,7 @@ fun LocationScreen(isDarkMode: Boolean) {
             }
         }.onFailure { err ->
             val persisted = LocationStore.loadNearbySnapshot()
-            if (persisted != null && nearbyCacheMatches(persisted, lat, lon, nearbyRadius, nearbyCategory)) {
+            if (persisted != null && nearbyCacheMatches(persisted, lat, lon, radiusMeters, category)) {
                 repository.seedNearbySnapshot(persisted)
                 nearbyPois = persisted.pois
                 nearbyFromCache = true
@@ -381,7 +381,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
                     text = { Text(title) },
-                    modifier = Modifier.semantics { contentDescription = "$title tab" }
+                    modifier = Modifier.semantics {
+                        contentDescription = "$title tab, ${if (selectedTab == index) "selected" else "not selected"}"
+                    }
                 )
             }
         }
@@ -708,9 +710,12 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                                 if (nearbyFromCache) {
                                     Text(
-                                        "Showing cached results — Overpass unreachable",
+                                        "Offline mode: showing cached results — Overpass unreachable",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Offline mode. Showing cached nearby results because the map service is unreachable."
+                                        }
                                     )
                                 }
                                 DistanceUnitToggle(
