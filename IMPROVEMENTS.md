@@ -56,6 +56,8 @@
 - [x] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.
 
 ## Current run plan
+- [x] **Offline filter safety**: keep radius/category changes offline when Offline mode is enabled instead of unexpectedly contacting Overpass.
+- [x] **Map-intent safety**: encode place names and guard external map launches so malformed names or missing handlers cannot crash the screen.
 - [x] **TalkBack POI actions**: keep every nearby-POI action independently discoverable instead of merging the action row into one inaccessible semantic node.
 - [x] **Opening-hours clarity**: normalize common OSM values (`24/7`, `off`) and add an explicit `Hours:` label to nearby rows.
 - [x] **POI action specificity**: include the POI name in every nearby action label so TalkBack users can distinguish actions in long lists.

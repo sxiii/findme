@@ -107,6 +107,16 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; unknown keys fall back to their raw values.
 **Side effects:** None.
 
+### Nearby filter changes (inside `LocationScreen`)
+**Purpose:** Apply radius and category changes to the nearby-POI view.
+**Behavior:** When Offline mode is enabled, the selected filter loads only a matching persisted snapshot and never contacts Overpass. When Offline mode is disabled, the change refreshes nearby POIs from the network.
+**Errors:** A missing offline snapshot is shown as an inline nearby error; network failures follow the existing cached-result fallback.
+
+### Nearby POI external-map action (inside `LocationScreen`)
+**Purpose:** Open a POI in Google Maps, falling back to its OpenStreetMap URL.
+**Behavior:** POI names are URI-encoded before constructing the `geo:` URI; both external launches are guarded with `runCatching` so unavailable or malformed handlers do not crash the screen.
+**Errors:** A launch failure is contained and leaves the current screen usable.
+
 ### LocationScreen(isDarkMode: Boolean)
 **Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab. Restores the user's Offline mode preference on launch and persists changes; the GPS action accepts either precise or approximate Android location permission; the place-name query includes a clear action.
 **Inputs:** isDarkMode flag.

@@ -860,7 +860,13 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyRadius == radius,
                                             onClick = {
                                                 nearbyRadius = radius
-                                                refreshNearbyOnly(radiusMeters = radius)
+                                                if (offlineOnly) {
+                                                    location?.let { current ->
+                                                        loadNearbyOfflineOnly(current.latitude, current.longitude, radius, nearbyCategory)
+                                                    }
+                                                } else {
+                                                    refreshNearbyOnly(radiusMeters = radius)
+                                                }
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
                                         )
@@ -878,7 +884,13 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyCategory == value,
                                             onClick = {
                                                 nearbyCategory = value
-                                                refreshNearbyOnly(category = value)
+                                                if (offlineOnly) {
+                                                    location?.let { current ->
+                                                        loadNearbyOfflineOnly(current.latitude, current.longitude, nearbyRadius, value)
+                                                    }
+                                                } else {
+                                                    refreshNearbyOnly(category = value)
+                                                }
                                             },
                                             label = { Text(label) }
                                         )
@@ -933,16 +945,18 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 val mapIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri)
                                                 mapIntent.setPackage("com.google.android.apps.maps")
                                                 if (mapIntent.resolveActivity(context.packageManager) != null) {
-                                                    context.startActivity(mapIntent)
+                                                    runCatching { context.startActivity(mapIntent) }
                                                 } else {
-                                                    context.startActivity(
-                                                        android.content.Intent(
-                                                            android.content.Intent.ACTION_VIEW,
-                                                            android.net.Uri.parse(
-                                                                "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"
+                                                    runCatching {
+                                                        context.startActivity(
+                                                            android.content.Intent(
+                                                                android.content.Intent.ACTION_VIEW,
+                                                                android.net.Uri.parse(
+                                                                    "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"
+                                                                )
                                                             )
                                                         )
-                                                    )
+                                                    }
                                                 }
                                             },
                                             onCopyCoordinates = {
