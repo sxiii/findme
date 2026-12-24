@@ -354,7 +354,11 @@ fun LocationScreen(isDarkMode: Boolean) {
         permissionGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
+        ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
         // Restore last searched coordinate from persistent storage
         LocationStore.init(context)
         val saved = LocationStore.loadLastLocation()
@@ -380,6 +384,7 @@ fun LocationScreen(isDarkMode: Boolean) {
             }
             val savedUnit = LocationStore.loadDistanceUnit()
             distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
+            offlineOnly = LocationStore.loadOfflineOnly()
             LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
             prefsRestored = true
         }
@@ -393,11 +398,19 @@ fun LocationScreen(isDarkMode: Boolean) {
         }
     }
 
-    // Persist distance unit preference across restarts (after restore only)
+    // Persist distance unit preference across restarts
     LaunchedEffect(distanceUnit, prefsRestored) {
         if (!prefsRestored) return@LaunchedEffect
         scope.launch {
             LocationStore.saveDistanceUnit(distanceUnit.name)
+        }
+    }
+
+    // Persist offline mode preference across restarts
+    LaunchedEffect(offlineOnly, prefsRestored) {
+        if (!prefsRestored) return@LaunchedEffect
+        scope.launch {
+            LocationStore.saveOfflineOnly(offlineOnly)
         }
     }
 
@@ -432,13 +445,21 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     Button(
                         onClick = {
-                            if (ContextCompat.checkSelfPermission(
+                            if (
+                                ContextCompat.checkSelfPermission(
                                     context,
                                     Manifest.permission.ACCESS_FINE_LOCATION
+                                ) != PackageManager.PERMISSION_GRANTED &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
                                 ) != PackageManager.PERMISSION_GRANTED
                             ) {
                                 locationPermissionLauncher.launch(
-                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
                                 )
                             } else {
                                 performSearch(useGPS = true)
@@ -474,7 +495,19 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 label = { Text("Place or address") },
                                 placeholder = { Text("e.g. Times Square") },
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (placeQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { placeQuery = "" },
+                                            modifier = Modifier.semantics {
+                                                contentDescription = "Clear place search"
+                                            }
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = null)
+                                        }
+                                    }
+                                }
                             )
                             Button(
                                 onClick = {
@@ -1316,11 +1349,15 @@ private fun requestLocationUpdate(
     scope.launch {
         try {
             val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
-            if (ContextCompat.checkSelfPermission(
+            val hasLocationPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(
                     context,
-                    Manifest.permission.ACCESS_FINE_LOCATION
+                    Manifest.permission.ACCESS_COARSE_LOCATION
                 ) == PackageManager.PERMISSION_GRANTED
-            ) {
+            if (hasLocationPermission) {
                 fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                     if (location != null) {
                         onLocation(location.latitude, location.longitude, false)

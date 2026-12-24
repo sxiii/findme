@@ -73,3 +73,6 @@
 - [x] **Map URI safety**: POI names are URI-encoded before building external map intents.
 - [x] **POI bookmark toggle**: Let users remove a nearby POI bookmark from the same action instead of requiring the Saved tab.
 - [x] **Stale-data reporting**: Add a shareable report action containing the POI name, coordinates, and exact OSM source URL.
+- [x] **Offline preference persistence**: Remember the user's Offline mode choice across app restarts.
+- [x] **Approximate-location support**: Accept Android's coarse location permission instead of requiring precise location.
+- [x] **Search field ergonomics**: Add a one-tap clear action to the place-name query field.

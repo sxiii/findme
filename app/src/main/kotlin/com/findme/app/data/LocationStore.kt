@@ -19,6 +19,7 @@ object LocationStore {
     private val LAST_SEARCH_KEY = stringPreferencesKey("last_search_timestamp")
     private val MAP_STYLE_KEY = stringPreferencesKey("map_style")
     private val DISTANCE_UNIT_KEY = stringPreferencesKey("distance_unit")
+    private val OFFLINE_ONLY_KEY = stringPreferencesKey("offline_only")
     private val NEARBY_SNAPSHOT_KEY = stringPreferencesKey("nearby_snapshot")
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -74,6 +75,19 @@ object LocationStore {
     suspend fun loadDistanceUnit(): String {
         val prefs = dataStore.data.first()
         return prefs[DISTANCE_UNIT_KEY] ?: "METRIC"
+    }
+
+    /** Persists whether nearby searches should stay in user-selected offline mode. */
+    suspend fun saveOfflineOnly(offlineOnly: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[OFFLINE_ONLY_KEY] = offlineOnly.toString()
+        }
+    }
+
+    /** Loads offline mode preference, defaulting to network-enabled mode. */
+    suspend fun loadOfflineOnly(): Boolean {
+        val prefs = dataStore.data.first()
+        return prefs[OFFLINE_ONLY_KEY]?.toBooleanStrictOrNull() ?: false
     }
 
     /** Persists the last successful nearby-POI snapshot for offline Overpass fallback. */

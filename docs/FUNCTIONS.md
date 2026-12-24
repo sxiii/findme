@@ -87,7 +87,7 @@ purpose, inputs, outputs, and error behavior.
 **Side effects:** None.
 
 ### LocationScreen(isDarkMode: Boolean)
-**Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab.
+**Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab. Restores the user's Offline mode preference on launch and persists changes; the GPS action accepts either precise or approximate Android location permission; the place-name query includes a clear action.
 **Inputs:** isDarkMode flag.
 **Outputs:** Compose UI.
 **Errors:** Location permission denied → permission dialog; invalid coordinates / empty place query → error card; API failures → error text.
@@ -192,6 +192,13 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** None for save; unit label string for load (defaults to "METRIC").
 **Errors:** None; DataStore failures are non-fatal for save; missing key returns "METRIC".
 **Side effects:** Reads/writes `findme_preferences` DataStore under key `distance_unit`.
+
+### LocationStore.saveOfflineOnly(offlineOnly: Boolean) / loadOfflineOnly(): Boolean
+**Purpose:** Persist / restore whether nearby POI actions should use only the locally saved snapshot.
+**Inputs:** Boolean for save; none for load.
+**Outputs:** None for save; Boolean for load (defaults to `false`).
+**Errors:** None; missing or malformed preference returns `false`.
+**Side effects:** Reads/writes `findme_preferences` DataStore under key `offline_only`.
 
 ### LocationStore.saveNearbySnapshot(snapshot: NearbyPoiSnapshot) / loadNearbySnapshot(): NearbyPoiSnapshot?
 **Purpose:** Persist / restore the last successful nearby-POI list so Overpass outages can still show the previous result for the same place after process death.
