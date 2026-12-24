@@ -1425,6 +1425,7 @@ private fun PoiRow(
     originLatitude: Double,
     originLongitude: Double,
     bookmarks: List<BookmarkedPlace>,
+    nearbyFromCache: Boolean,
     onPoiClick: () -> Unit,
     onOpenInMaps: () -> Unit,
     onCopyCoordinates: () -> Unit,
@@ -1439,6 +1440,7 @@ private fun PoiRow(
         append("${poi.category}. ")
         append("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away, bearing ${compassDirection(bearing)}. ")
         poi.openingHours?.let { append("Opening hours: $it. ") }
+        if (nearbyFromCache) append("Cached result — Overpass unreachable. ")
         if (isBookmarked) append("Bookmarked. ") else append("Not bookmarked. ")
     }
     Row(
