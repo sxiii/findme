@@ -42,6 +42,25 @@ class SearchHistoryStoreTest {
     }
 
     @Test
+    fun removeSearchEntry_removesOnlyMatchingCoordinates() {
+        val existing = listOf(
+            entry(40.7128, -74.0060, 3L),
+            entry(51.5074, -0.1278, 2L),
+            entry(40.7128, -73.9, 1L)
+        )
+        val result = SearchHistoryStore.removeSearchEntry(existing, 40.7128, -74.0060)
+        assertEquals(2, result.size)
+        assertFalse(result.any { it.latitude == 40.7128 && it.longitude == -74.0060 })
+        assertEquals(51.5074, result[0].latitude, 1e-6)
+    }
+
+    @Test
+    fun removeSearchEntry_missingEntryLeavesHistoryUnchanged() {
+        val existing = listOf(entry(40.7128, -74.0060, 1L))
+        assertEquals(existing, SearchHistoryStore.removeSearchEntry(existing, 1.0, 2.0))
+    }
+
+    @Test
     fun addSearchEntry_emptyExisting() {
         val result = SearchHistoryStore.addSearchEntry(emptyList(), entry(40.7128, -74.0060))
         assertEquals(1, result.size)

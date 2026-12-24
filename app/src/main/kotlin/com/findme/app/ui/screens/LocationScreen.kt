@@ -599,6 +599,27 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                            },
+                                            trailingIcon = {
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            SearchHistoryStore.removeSearch(entry.latitude, entry.longitude)
+                                                            recentSearches = SearchHistoryStore.loadSearchHistory()
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(32.dp)
+                                                        .semantics {
+                                                            contentDescription = "Remove recent search $label"
+                                                        }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         )
                                     }

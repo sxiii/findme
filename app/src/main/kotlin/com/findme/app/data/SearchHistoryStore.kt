@@ -75,6 +75,23 @@ object SearchHistoryStore {
         }
     }
 
+    /** Removes the saved search at the exact coordinate, if present. */
+    suspend fun removeSearch(latitude: Double, longitude: Double) {
+        dataStore.edit { preferences ->
+            val remaining = removeSearchEntry(loadFromPreferences(preferences), latitude, longitude)
+            preferences[HISTORY_KEY] = json.encodeToString(historySerializer, remaining)
+        }
+    }
+
+    /** Pure, unit-testable helper for removing one exact-coordinate entry. */
+    fun removeSearchEntry(
+        existing: List<SearchHistoryEntry>,
+        latitude: Double,
+        longitude: Double
+    ): List<SearchHistoryEntry> = existing.filterNot {
+        it.latitude == latitude && it.longitude == longitude
+    }
+
     /**
      * Pure, unit-testable helper: returns a newest-first list with [entry] inserted at
      * the front, exact-coordinate duplicates removed, and the result capped at [max].

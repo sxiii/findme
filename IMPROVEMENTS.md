@@ -66,5 +66,5 @@
 - [ ] **Offline mode**: Add a visible offline mode and allow browsing persisted searches/bookmarks without attempting network calls.
 - [ ] **Map performance**: Cluster POI markers and reduce WebView work for large result sets.
 - [ ] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.
-- [ ] **Search usability**: Add recent-place deletion and coordinate paste/format validation feedback.
+- [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback.
 - [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.
