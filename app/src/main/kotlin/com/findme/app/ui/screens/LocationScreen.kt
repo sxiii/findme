@@ -77,6 +77,7 @@ import com.findme.app.data.bookmarkDistanceAndBearing
 import com.findme.app.data.toggleNearbyPoiBookmark
 import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.buildPoiShareText
+import com.findme.app.data.formatOpeningHoursLabel
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.findme.app.ui.components.MapStyle
@@ -1604,7 +1605,9 @@ private fun PoiRow(
         append("Nearby place: ${poi.name}. ")
         append("${poi.category}. ")
         append("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away, bearing ${compassDirection(bearing)}. ")
-        poi.openingHours?.let { append("Opening hours: $it. ") }
+        poi.openingHours?.let {
+            formatOpeningHoursLabel(it).takeIf(String::isNotEmpty)?.let { label -> append("$label. ") }
+        }
         if (nearbyFromCache) append("Cached result — Overpass unreachable. ")
         if (isBookmarked) append("Bookmarked. ") else append("Not bookmarked. ")
     }
@@ -1634,12 +1637,17 @@ private fun PoiRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                poi.openingHours?.let {
-                    Text(
-                        text = "• $it",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                poi.openingHours?.let { hours ->
+                    val hoursLabel = formatOpeningHoursLabel(hours)
+                    if (hoursLabel.isNotEmpty()) {
+                        Text(
+                            text = hoursLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             Text(
@@ -1651,8 +1659,7 @@ private fun PoiRow(
         }
         Row(
             modifier = Modifier
-                .wrapContentSize()
-                .semantics(mergeDescendants = true) {},
+                .wrapContentSize(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

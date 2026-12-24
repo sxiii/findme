@@ -55,6 +55,10 @@
 - [x] **Share current map view**: one-tap share of lat/lon + place name + OpenStreetMap link from the map FAB area.
 - [x] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.
 
+## Current run plan
+- [x] **TalkBack POI actions**: keep every nearby-POI action independently discoverable instead of merging the action row into one inaccessible semantic node.
+- [x] **Opening-hours clarity**: normalize common OSM values (`24/7`, `off`) and add an explicit `Hours:` label to nearby rows.
+
 ## Suggested next improvements
 - [x] **Nearby filter refresh correctness**: Pass the selected radius/category into the refresh request so Compose state changes cannot trigger a query with stale filters.
 - [x] **Destructive-action safety**: Confirm before clearing all saved bookmarks to prevent accidental data loss.

@@ -18,8 +18,17 @@ import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.NearbyPoiSnapshot
 import com.findme.app.data.clusterNearbyPois
+import com.findme.app.data.formatOpeningHoursLabel
 
 class LocationDataTest {
+
+    @Test
+    fun formatOpeningHoursLabel_normalizesCommonValues() {
+        assertEquals("Open 24/7", formatOpeningHoursLabel(" 24/7 "))
+        assertEquals("Closed", formatOpeningHoursLabel("OFF"))
+        assertEquals("Hours: Mo-Fr 09:00-18:00", formatOpeningHoursLabel("Mo-Fr 09:00-18:00"))
+        assertEquals("", formatOpeningHoursLabel("  "))
+    }
 
     @Test
     fun buildPoiShareText_containsDistanceHoursAndSource() {

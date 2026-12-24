@@ -153,6 +153,17 @@ fun buildStalePoiReport(poi: NearbyPoi): String = buildString {
     poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
 }
 
+/** Formats raw OSM opening-hours text for compact nearby-POI display. */
+fun formatOpeningHoursLabel(openingHours: String): String {
+    val value = openingHours.trim()
+    if (value.isEmpty()) return ""
+    return when (value.lowercase(Locale.US)) {
+        "24/7" -> "Open 24/7"
+        "off", "closed" -> "Closed"
+        else -> "Hours: $value"
+    }
+}
+
 /** Builds complete, reusable share text for a nearby POI. */
 fun buildPoiShareText(
     poi: NearbyPoi,

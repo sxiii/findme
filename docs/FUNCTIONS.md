@@ -86,6 +86,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; reports without a source URL when the POI has no OSM link.
 **Side effects:** None.
 
+### formatOpeningHoursLabel(openingHours: String): String
+**Purpose:** Turn an OSM `opening_hours` value into a compact, user-facing label for nearby POI rows.
+**Inputs:** Raw opening-hours text.
+**Outputs:** `Open 24/7` for `24/7`, `Closed` for `off`, otherwise `Hours: <value>`; surrounding whitespace is trimmed.
+**Errors:** None; blank values return an empty string.
+**Side effects:** None.
+
 ### buildPoiShareText(poi: NearbyPoi, distanceUnit: DistanceUnit, locale: Locale? = null): String
 **Purpose:** Build complete share text for a nearby POI, including category, coordinates, formatted distance, opening hours when present, and the exact OSM source URL when available.
 **Inputs:** POI, selected distance unit, and optional formatting locale.
