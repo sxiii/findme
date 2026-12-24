@@ -121,6 +121,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
     var nearbySort by remember { mutableStateOf("distance") } // "distance" or "name"
+    var offlineOnly by remember { mutableStateOf(false) }
     var mapStyle by remember { mutableStateOf(MapStyle.AUTO) }
     /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
     var prefsRestored by remember { mutableStateOf(false) }
@@ -222,12 +223,38 @@ fun LocationScreen(isDarkMode: Boolean) {
         isNearbyLoading = false
     }
 
+    /** Loads a matching saved POI snapshot without making any network request. */
+    suspend fun loadNearbyOfflineOnly(
+        lat: Double,
+        lon: Double,
+        radiusMeters: Int = nearbyRadius,
+        category: String = nearbyCategory
+    ) {
+        isNearbyLoading = true
+        nearbyError = null
+        val snapshot = LocationStore.loadNearbySnapshot()
+        if (snapshot != null && nearbyCacheMatches(snapshot, lat, lon, radiusMeters, category)) {
+            repository.seedNearbySnapshot(snapshot)
+            nearbyPois = snapshot.pois
+            nearbyFromCache = true
+        } else {
+            nearbyPois = emptyList()
+            nearbyFromCache = false
+            nearbyError = "No offline results saved for this location, radius, and category."
+        }
+        isNearbyLoading = false
+    }
+
     /** Cancels any in-flight search and refreshes Overpass POIs for the current location. */
     fun refreshNearbyOnly(radiusMeters: Int = nearbyRadius, category: String = nearbyCategory) {
         val current = location ?: return
         searchJob?.cancel()
         searchJob = scope.launch {
-            refreshNearbyPois(current.latitude, current.longitude, radiusMeters, category)
+            if (offlineOnly) {
+                loadNearbyOfflineOnly(current.latitude, current.longitude, radiusMeters, category)
+            } else {
+                refreshNearbyPois(current.latitude, current.longitude, radiusMeters, category)
+            }
         }
     }
 
@@ -724,15 +751,51 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     )
                                     IconButton(
                                         onClick = { refreshNearbyOnly() },
-                                        enabled = location != null && !isNearbyLoading,
+                                        enabled = location != null && !isNearbyLoading && !offlineOnly,
                                         modifier = Modifier.size(MIN_TOUCH_TARGET)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
-                                            contentDescription = "Refresh nearby places",
+                                            contentDescription = "Refresh nearby places from the network",
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Offline mode", style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            if (offlineOnly) "Use the saved POI snapshot only"
+                                            else "Allow network refresh when needed",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = offlineOnly,
+                                        onCheckedChange = { enabled ->
+                                            offlineOnly = enabled
+                                            val current = location
+                                            if (current != null) {
+                                                searchJob?.cancel()
+                                                searchJob = scope.launch {
+                                                    if (enabled) {
+                                                        loadNearbyOfflineOnly(current.latitude, current.longitude)
+                                                    } else {
+                                                        refreshNearbyPois(current.latitude, current.longitude)
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        enabled = location != null,
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Offline mode, ${if (offlineOnly) "on" else "off"}"
+                                        }
+                                    )
                                 }
                                 if (nearbyFromCache) {
                                     val cachedAt = repository.peekNearbySnapshot()?.cachedAt

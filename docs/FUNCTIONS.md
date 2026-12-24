@@ -100,6 +100,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Overpass failures fall back to matching in-memory/DataStore snapshot when present; otherwise set `nearbyError`.
 **Side effects:** Network I/O via `LocationRepository.getNearbyPois`; may persist a successful snapshot via `LocationStore.saveNearbySnapshot`.
 
+### loadNearbyOfflineOnly(lat: Double, lon: Double, radiusMeters: Int, category: String) [local to LocationScreen]
+**Purpose:** Load a matching persisted nearby-POI snapshot without contacting Overpass, for user-controlled offline browsing.
+**Inputs:** Current coordinates, selected radius, and category.
+**Outputs:** None; updates the nearby list and cache status.
+**Errors:** Shows a clear message when no matching snapshot exists.
+**Side effects:** Reads `LocationStore` and seeds the repository cache; performs no network I/O.
+
 ### refreshNearbyOnly() [local to LocationScreen]
 **Purpose:** Cancel any in-flight `searchJob` and launch `refreshNearbyPois` for the current `location`. No-op when no location is set.
 **Inputs:** None (reads `location`, `nearbyRadius`, `nearbyCategory` from screen state).

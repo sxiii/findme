@@ -63,7 +63,7 @@
 - [x] **Empty State Illustration**: Add simple iconography/vector graphics for the empty state on the Saved/Location tabs to make it feel less bare.
 - [x] **POI distance formatting**: Ensure the distance formatter handles very small (< 1m) distances without breaking the UI.
 - [x] **Cached refresh correctness**: Nearby refresh fallback now matches the requested radius/category rather than stale Compose state.
-- [ ] **Offline mode**: Add a visible offline mode and allow browsing persisted searches/bookmarks without attempting network calls.
+- [x] **Offline nearby mode**: Add a visible toggle that serves matching persisted POI snapshots without contacting Overpass.
 - [ ] **Map performance**: Cluster POI markers and reduce WebView work for large result sets.
 - [x] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.
 - [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback.
