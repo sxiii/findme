@@ -131,7 +131,16 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Catches `ActivityNotFoundException` and other launch failures so sharing cannot crash the screen.
 **Side effects:** Starts an `ACTION_SEND` chooser when supported.
 
-### LocationScreen(isDarkMode: Boolean)
+### Nearby POI action-row layout (inside `LocationScreen`)
+**Purpose:** Keep the descriptive POI summary and its action controls independently usable on narrow screens and with TalkBack.
+**Behavior:** The summary is a separate clickable row; the horizontally scrollable action row is placed below it so action buttons are not compressed beside long POI names.
+**Errors:** None; actions retain their existing guarded launch behavior.
+
+### MapView browser fallback (inside `MapView`)
+**Purpose:** Open the current map location in OpenStreetMap when the Google Maps handler is unavailable.
+**Behavior:** Browser launch failures are caught and reported with a short Toast instead of propagating out of the map FAB callback.
+**Errors:** Handles missing activity handlers and other runtime launch failures.
+
 **Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab. Restores the user's Offline mode preference on launch and persists changes; the GPS action accepts either precise or approximate Android location permission; the place-name query includes a clear action.
 **Inputs:** isDarkMode flag.
 **Outputs:** Compose UI.

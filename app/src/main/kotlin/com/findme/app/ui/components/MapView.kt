@@ -2,7 +2,9 @@ package com.findme.app.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.widget.Toast
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -384,7 +386,13 @@ private fun buildPoiMarkersJs(clusters: List<MapPoiCluster>): String {
 private fun openInBrowser(context: Context, lat: Double, lon: Double) {
     val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
     val browserIntent = Intent(Intent.ACTION_VIEW, uri)
-    context.startActivity(browserIntent)
+    try {
+        context.startActivity(browserIntent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No map app or browser is available", Toast.LENGTH_SHORT).show()
+    } catch (_: RuntimeException) {
+        Toast.makeText(context, "Unable to open the map", Toast.LENGTH_SHORT).show()
+    }
 }
 
 /** One-tap share of the current map view: coordinates plus an OpenStreetMap link. */

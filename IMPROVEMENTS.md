@@ -62,6 +62,8 @@
 - [x] **Opening-hours clarity**: normalize common OSM values (`24/7`, `off`) and add an explicit `Hours:` label to nearby rows.
 - [x] **POI action specificity**: include the POI name in every nearby action label so TalkBack users can distinguish actions in long lists.
 - [x] **Nearby filter announcements**: expose selected radius, category, and sort order in one concise accessibility summary.
+- [x] **POI action-row layout**: keep the descriptive POI summary and horizontally scrollable actions in separate layout regions so narrow screens do not compress or hide controls.
+- [x] **Map fallback safety**: contain browser-launch failures from the map FAB and report the unavailable handler without crashing the screen.
 
 ## Suggested next improvements
 - [x] **PlaceCard intent safety**: Guard share/browser launches and encode place names so devices without handlers cannot crash the main result card.

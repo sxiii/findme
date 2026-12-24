@@ -1635,15 +1635,20 @@ private fun PoiRow(
         if (nearbyFromCache) append("Cached result — Overpass unreachable. ")
         if (isBookmarked) append("Bookmarked. ") else append("Not bookmarked. ")
     }
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(onClick = onPoiClick)
-                .semantics { contentDescription = poiDescription }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onPoiClick)
+                    .semantics { contentDescription = poiDescription }
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1680,6 +1685,7 @@ private fun PoiRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
+            }
         }
         Row(
             modifier = Modifier
