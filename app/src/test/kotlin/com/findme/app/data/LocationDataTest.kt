@@ -320,6 +320,15 @@ class LocationDataTest {
     }
 
     @Test
+    fun formatCacheAge_usesReadableBucketsAndClampsFutureTimes() {
+        val now = 10 * 60_000L
+        assertEquals("just now", formatCacheAge(now - 30_000L, now))
+        assertEquals("5 min ago", formatCacheAge(now - 5 * 60_000L, now))
+        assertEquals("2 h ago", formatCacheAge(now - 2 * 60 * 60_000L, now))
+        assertEquals("1 d ago", formatCacheAge(now - 24 * 60 * 60_000L, now))
+        assertEquals("just now", formatCacheAge(now + 60_000L, now))
+    }
+    @Test
     fun nearbyPoi_staleReport_containsIdentityCoordinatesAndSource() {
         val report = buildStalePoiReport(
             NearbyPoi("Cafe", "food", 40.7128, -74.0060, osmUrl = "https://www.openstreetmap.org/node/123")

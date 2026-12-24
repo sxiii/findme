@@ -58,6 +58,13 @@ purpose, inputs, outputs, and error behavior.
 
 ## UI Layer — `com.findme.app.ui.screens`
 
+### formatCacheAge(cachedAt: Long, now: Long = System.currentTimeMillis()): String
+**Purpose:** Format the age of a cached nearby-POI snapshot for an offline-status label.
+**Inputs:** Snapshot timestamp and optional current timestamp in epoch milliseconds.
+**Outputs:** Human-readable age such as `just now`, `5 min ago`, or `2 h ago`.
+**Errors:** None; future timestamps are treated as `just now`.
+**Side effects:** None.
+
 ### toggleNearbyPoiBookmark(poi: NearbyPoi, bookmarks: List<BookmarkedPlace>): Boolean
 **Purpose:** Decide whether the nearby-POI bookmark action should add or remove the POI.
 **Inputs:** POI coordinates and the current bookmark list.

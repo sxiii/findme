@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -67,6 +68,7 @@ import com.findme.app.data.BookmarkedPlace
 import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
+import com.findme.app.data.formatCacheAge
 import com.findme.app.data.OverpassCenter
 import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
@@ -733,12 +735,14 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     }
                                 }
                                 if (nearbyFromCache) {
+                                    val cachedAt = repository.peekNearbySnapshot()?.cachedAt
+                                    val age = cachedAt?.let { formatCacheAge(it) } ?: "unknown age"
                                     Text(
-                                        "Offline mode: showing cached results — Overpass unreachable",
+                                        "Offline mode: showing cached results ($age) — Overpass unreachable",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.tertiary,
                                         modifier = Modifier.semantics {
-                                            contentDescription = "Offline mode. Showing cached nearby results because the map service is unreachable."
+                                            contentDescription = "Offline mode. Showing cached nearby results, $age, because the map service is unreachable."
                                         }
                                     )
                                 }
@@ -1594,8 +1598,8 @@ private fun PoiRow(
                 modifier = Modifier.size(MIN_TOUCH_TARGET)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.BookmarkBorder,
-                    contentDescription = "Bookmark ${poi.name}",
+                    imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                    contentDescription = if (isBookmarked) "Remove ${poi.name} bookmark" else "Bookmark ${poi.name}",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )

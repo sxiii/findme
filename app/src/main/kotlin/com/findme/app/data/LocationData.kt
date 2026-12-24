@@ -99,6 +99,18 @@ data class NearbyPoiSnapshot(
 fun toggleNearbyPoiBookmark(poi: NearbyPoi, bookmarks: List<BookmarkedPlace>): Boolean =
     bookmarks.any { it.latitude == poi.latitude && it.longitude == poi.longitude }
 
+/** Formats how long ago a cached result was created for offline status messaging. */
+fun formatCacheAge(cachedAt: Long, now: Long = System.currentTimeMillis()): String {
+    val ageMillis = (now - cachedAt).coerceAtLeast(0L)
+    val ageMinutes = ageMillis / 60_000L
+    return when {
+        ageMinutes < 1L -> "just now"
+        ageMinutes < 60L -> "$ageMinutes min ago"
+        ageMinutes < 24L * 60L -> "${ageMinutes / 60L} h ago"
+        else -> "${ageMinutes / (24L * 60L)} d ago"
+    }
+}
+
 /** Builds a plain-text report users can share when an OSM POI is stale or incorrect. */
 fun buildStalePoiReport(poi: NearbyPoi): String = buildString {
     appendLine("Report possibly outdated place data")
