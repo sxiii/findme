@@ -17,11 +17,23 @@ import com.findme.app.data.haversineMeters
 import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.NearbyPoiSnapshot
+import com.findme.app.data.accessibilitySummary
 import com.findme.app.data.clusterNearbyPois
 import com.findme.app.data.formatOpeningHoursLabel
 
 class LocationDataTest {
 
+    @Test
+    fun accessibilitySummary_formatsActiveFilters() {
+        assertEquals(
+            "Nearby filters: 2 km radius, Food category, sorted by name",
+            accessibilitySummary(2000, "food", "name")
+        )
+        assertEquals(
+            "Nearby filters: 500 m radius, All category, sorted by distance",
+            accessibilitySummary(500, "all", "distance")
+        )
+    }
     @Test
     fun formatOpeningHoursLabel_normalizesCommonValues() {
         assertEquals("Open 24/7", formatOpeningHoursLabel(" 24/7 "))

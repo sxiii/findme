@@ -153,6 +153,25 @@ fun buildStalePoiReport(poi: NearbyPoi): String = buildString {
     poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
 }
 
+/** Builds a concise accessibility announcement for nearby filters. */
+fun accessibilitySummary(radiusMeters: Int, category: String, sortBy: String): String {
+    val radiusLabel = if (radiusMeters >= 1000 && radiusMeters % 1000 == 0) {
+        "${radiusMeters / 1000} km"
+    } else {
+        "$radiusMeters m"
+    }
+    val categoryLabel = category
+        .replace('_', ' ')
+        .trim()
+        .ifEmpty { "all" }
+        .replaceFirstChar { it.titlecase(Locale.US) }
+    val sortLabel = when (sortBy.lowercase(Locale.US)) {
+        "name" -> "name"
+        "distance" -> "distance"
+        else -> sortBy.ifBlank { "distance" }
+    }
+    return "Nearby filters: $radiusLabel radius, $categoryLabel category, sorted by $sortLabel"
+}
 /** Formats raw OSM opening-hours text for compact nearby-POI display. */
 fun formatOpeningHoursLabel(openingHours: String): String {
     val value = openingHours.trim()

@@ -58,6 +58,8 @@
 ## Current run plan
 - [x] **TalkBack POI actions**: keep every nearby-POI action independently discoverable instead of merging the action row into one inaccessible semantic node.
 - [x] **Opening-hours clarity**: normalize common OSM values (`24/7`, `off`) and add an explicit `Hours:` label to nearby rows.
+- [x] **POI action specificity**: include the POI name in every nearby action label so TalkBack users can distinguish actions in long lists.
+- [x] **Nearby filter announcements**: expose selected radius, category, and sort order in one concise accessibility summary.
 
 ## Suggested next improvements
 - [x] **Nearby filter refresh correctness**: Pass the selected radius/category into the refresh request so Compose state changes cannot trigger a query with stale filters.

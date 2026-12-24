@@ -77,6 +77,7 @@ import com.findme.app.data.bookmarkDistanceAndBearing
 import com.findme.app.data.toggleNearbyPoiBookmark
 import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.buildPoiShareText
+import com.findme.app.data.accessibilitySummary
 import com.findme.app.data.formatOpeningHoursLabel
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
@@ -886,16 +887,17 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
+                                        .horizontalScroll(rememberScrollState())
+                                        .semantics {
+                                            contentDescription = accessibilitySummary(nearbyRadius, nearbyCategory, nearbySort)
+                                        },
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     listOf("distance" to "By distance", "name" to "By name").forEach { (value, label) ->
                                         FilterChip(
                                             selected = nearbySort == value,
-                                            onClick = {
-                                                nearbySort = value
-                                            },
+                                            onClick = { nearbySort = value },
                                             label = { Text(label) }
                                         )
                                     }
@@ -1669,7 +1671,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Place,
-                    contentDescription = "Focus on map",
+                    contentDescription = "Focus ${poi.name} on map",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1680,7 +1682,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.OpenInNew,
-                    contentDescription = "Open in external maps",
+                    contentDescription = "Open ${poi.name} in external maps",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1713,7 +1715,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = "Copy coordinates",
+                    contentDescription = "Copy ${poi.name} coordinates",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
