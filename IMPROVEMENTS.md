@@ -70,6 +70,8 @@
 - [x] **Battery/Data usage**: Implement a manual \"Refresh\" button for POIs that doesn't trigger a full reverse-geocode lookup, only re-fetches Overpass POIs for the current coordinates.
 - [x] **Empty State Illustration**: Add simple iconography/vector graphics for the empty state on the Saved/Location tabs to make it feel less bare.
 - [x] **POI distance formatting**: Ensure the distance formatter handles very small (< 1m) distances without breaking the UI.
+- [x] **POI action overflow**: Keep the POI action buttons horizontally scrollable on narrow screens so source, share, and bookmark actions remain reachable.
+- [x] **Share intent safety**: Handle devices without a share target gracefully instead of allowing an ActivityNotFoundException to interrupt the screen.
 - [x] **Cached refresh correctness**: Nearby refresh fallback now matches the requested radius/category rather than stale Compose state.
 - [x] **Offline nearby mode**: Add a visible toggle that serves matching persisted POI snapshots without contacting Overpass.
 - [x] **Map performance**: Cluster POI markers into 80m grid cells before generating WebView marker JavaScript; cluster popups show the grouped count.

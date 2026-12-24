@@ -117,6 +117,13 @@ purpose, inputs, outputs, and error behavior.
 **Behavior:** POI names are URI-encoded before constructing the `geo:` URI; both external launches are guarded with `runCatching` so unavailable or malformed handlers do not crash the screen.
 **Errors:** A launch failure is contained and leaves the current screen usable.
 
+### launchShareIntent(context: Context, chooserTitle: String, text: String): Boolean
+**Purpose:** Safely launch the Android share chooser for plain text.
+**Inputs:** Android context, chooser title, and share text.
+**Outputs:** `true` when the chooser was launched; `false` when no share activity is available or launch fails.
+**Errors:** Catches `ActivityNotFoundException` and other launch failures so sharing cannot crash the screen.
+**Side effects:** Starts an `ACTION_SEND` chooser when supported.
+
 ### LocationScreen(isDarkMode: Boolean)
 **Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab. Restores the user's Offline mode preference on launch and persists changes; the GPS action accepts either precise or approximate Android location permission; the place-name query includes a clear action.
 **Inputs:** isDarkMode flag.

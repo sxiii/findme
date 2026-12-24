@@ -2,6 +2,7 @@ package com.findme.app.ui.screens
 
 import android.Manifest
 import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -752,7 +753,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Share map view"))
+                                launchShareIntent(context, "Share map view", shareText)
                             }
                         )
 
@@ -967,14 +968,14 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     type = "text/plain"
                                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                                 }
-                                                context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
+                                                launchShareIntent(context, "Share ${poi.name}", shareText)
                                             },
                                             onReportPoi = {
                                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                                     type = "text/plain"
                                                     putExtra(Intent.EXTRA_TEXT, buildStalePoiReport(poi))
                                                 }
-                                                context.startActivity(Intent.createChooser(intent, "Report ${poi.name}"))
+                                                launchShareIntent(context, "Report ${poi.name}", buildStalePoiReport(poi))
                                             },
                                             onBookmarkPoi = {
                                                 scope.launch {
@@ -1235,7 +1236,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             type = "text/plain"
                                             putExtra(Intent.EXTRA_TEXT, shareText)
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Share bookmark"))
+                                        launchShareIntent(context, "Share bookmark", shareText)
                                     },
                                     onDelete = {
                                         scope.launch {
@@ -1276,9 +1277,22 @@ fun LocationScreen(isDarkMode: Boolean) {
     }
 }
 
-/**
- * Shared empty-state card with a large outline-tinted icon and supporting message.
- */
+/** Safely opens the Android text-share chooser when a target app is available. */
+private fun launchShareIntent(context: Context, chooserTitle: String, text: String): Boolean {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    return try {
+        context.startActivity(Intent.createChooser(intent, chooserTitle))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: RuntimeException) {
+        false
+    }
+}
+
 @Composable
 private fun EmptyStateCard(
     message: String,
@@ -1669,7 +1683,8 @@ private fun PoiRow(
         }
         Row(
             modifier = Modifier
-                .wrapContentSize(),
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
