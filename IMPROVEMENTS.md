@@ -76,3 +76,5 @@
 - [x] **Offline preference persistence**: Remember the user's Offline mode choice across app restarts.
 - [x] **Approximate-location support**: Accept Android's coarse location permission instead of requiring precise location.
 - [x] **Search field ergonomics**: Add a one-tap clear action to the place-name query field.
+- [x] **POI share completeness**: Shared nearby-POI text now includes opening hours and the exact OpenStreetMap source URL when available.
+- [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.

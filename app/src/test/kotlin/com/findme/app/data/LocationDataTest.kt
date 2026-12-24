@@ -22,6 +22,33 @@ import com.findme.app.data.clusterNearbyPois
 class LocationDataTest {
 
     @Test
+    fun buildPoiShareText_containsDistanceHoursAndSource() {
+        val poi = NearbyPoi(
+            name = "Test Cafe",
+            category = "Cafe",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            distanceMeters = 1500.0,
+            openingHours = "Mo-Fr 09:00-18:00",
+            osmUrl = "https://www.openstreetmap.org/node/123"
+        )
+        val text = buildPoiShareText(poi, DistanceUnit.METRIC, java.util.Locale.US)
+        assertTrue(text.contains("Test Cafe"))
+        assertTrue(text.contains("Distance: 1.50 km"))
+        assertTrue(text.contains("Opening hours: Mo-Fr 09:00-18:00"))
+        assertTrue(text.contains("OpenStreetMap source: https://www.openstreetmap.org/node/123"))
+    }
+
+    @Test
+    fun buildPoiShareText_omitsOptionalFieldsWhenAbsent() {
+        val poi = NearbyPoi("Park", "Park", 1.0, 2.0, 20.0)
+        val text = buildPoiShareText(poi, DistanceUnit.IMPERIAL, java.util.Locale.US)
+        assertTrue(text.contains("Distance:"))
+        assertFalse(text.contains("Opening hours:"))
+        assertFalse(text.contains("OpenStreetMap source:"))
+    }
+
+    @Test
     fun geoHackPageUrl_knownCoordinates_producesExpectedShape() {
         val url = GeoHackPageExtractor.pageUrl(40.7128, -74.0060)
         assertTrue(url.startsWith("https://geohack.toolforge.org/geohack.php?params="))

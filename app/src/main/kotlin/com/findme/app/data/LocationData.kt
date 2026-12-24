@@ -153,6 +153,20 @@ fun buildStalePoiReport(poi: NearbyPoi): String = buildString {
     poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
 }
 
+/** Builds complete, reusable share text for a nearby POI. */
+fun buildPoiShareText(
+    poi: NearbyPoi,
+    distanceUnit: DistanceUnit,
+    locale: Locale? = null
+): String = buildString {
+    appendLine(poi.name)
+    appendLine(poi.category)
+    appendLine("Coordinates: ${String.format(Locale.US, "%.6f, %.6f", poi.latitude, poi.longitude)}")
+    appendLine("Distance: ${formatDistance(poi.distanceMeters, distanceUnit, locale ?: Locale.US)}")
+    poi.openingHours?.let { appendLine("Opening hours: $it") }
+    poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
+}
+
 fun nearbyCacheMatches(
     snapshot: NearbyPoiSnapshot,
     latitude: Double,

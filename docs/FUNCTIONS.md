@@ -86,6 +86,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; reports without a source URL when the POI has no OSM link.
 **Side effects:** None.
 
+### buildPoiShareText(poi: NearbyPoi, distanceUnit: DistanceUnit, locale: Locale? = null): String
+**Purpose:** Build complete share text for a nearby POI, including category, coordinates, formatted distance, opening hours when present, and the exact OSM source URL when available.
+**Inputs:** POI, selected distance unit, and optional formatting locale.
+**Outputs:** Plain-text content suitable for `Intent.EXTRA_TEXT`.
+**Errors:** None; omits optional opening-hours and source lines when absent.
+**Side effects:** None.
+
 ### LocationScreen(isDarkMode: Boolean)
 **Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab. Restores the user's Offline mode preference on launch and persists changes; the GPS action accepts either precise or approximate Android location permission; the place-name query includes a clear action.
 **Inputs:** isDarkMode flag.

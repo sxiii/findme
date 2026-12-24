@@ -76,6 +76,7 @@ import com.findme.app.data.sortNearbyPois
 import com.findme.app.data.bookmarkDistanceAndBearing
 import com.findme.app.data.toggleNearbyPoiBookmark
 import com.findme.app.data.buildStalePoiReport
+import com.findme.app.data.buildPoiShareText
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.findme.app.ui.components.MapStyle
@@ -950,12 +951,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
                                             },
                                             onSharePoi = {
-                                                val shareText = buildString {
-                                                    appendLine(poi.name)
-                                                    appendLine(poi.category)
-                                                    appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
-                                                    appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
-                                                }
+                                                val shareText = buildPoiShareText(poi, distanceUnit, Locale.US)
                                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                                     type = "text/plain"
                                                     putExtra(Intent.EXTRA_TEXT, shareText)
