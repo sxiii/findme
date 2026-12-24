@@ -70,3 +70,5 @@
 - [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.
 - [x] **POI source links**: Nearby results expose a direct OpenStreetMap object link for provenance and stale-data checking.
 - [x] **Map URI safety**: POI names are URI-encoded before building external map intents.
+- [x] **POI bookmark toggle**: Let users remove a nearby POI bookmark from the same action instead of requiring the Saved tab.
+- [x] **Stale-data reporting**: Add a shareable report action containing the POI name, coordinates, and exact OSM source URL.

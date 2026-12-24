@@ -95,7 +95,19 @@ data class NearbyPoiSnapshot(
     val cachedAt: Long = System.currentTimeMillis()
 )
 
-/** True when [snapshot] may be reused for the requested query (5-decimal coord match). */
+/** Returns whether a nearby POI already exists in the bookmark list at exact coordinates. */
+fun toggleNearbyPoiBookmark(poi: NearbyPoi, bookmarks: List<BookmarkedPlace>): Boolean =
+    bookmarks.any { it.latitude == poi.latitude && it.longitude == poi.longitude }
+
+/** Builds a plain-text report users can share when an OSM POI is stale or incorrect. */
+fun buildStalePoiReport(poi: NearbyPoi): String = buildString {
+    appendLine("Report possibly outdated place data")
+    appendLine("Name: ${poi.name}")
+    appendLine("Category: ${poi.category}")
+    appendLine("Coordinates: ${String.format(Locale.US, "%.6f, %.6f", poi.latitude, poi.longitude)}")
+    poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
+}
+
 fun nearbyCacheMatches(
     snapshot: NearbyPoiSnapshot,
     latitude: Double,

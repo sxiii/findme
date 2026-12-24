@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Place
@@ -71,6 +72,8 @@ import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
 import com.findme.app.data.sortNearbyPois
 import com.findme.app.data.bookmarkDistanceAndBearing
+import com.findme.app.data.toggleNearbyPoiBookmark
+import com.findme.app.data.buildStalePoiReport
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.findme.app.ui.components.MapStyle
@@ -859,10 +862,22 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 }
                                                 context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
                                             },
+                                            onReportPoi = {
+                                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, buildStalePoiReport(poi))
+                                                }
+                                                context.startActivity(Intent.createChooser(intent, "Report ${poi.name}"))
+                                            },
                                             onBookmarkPoi = {
                                                 scope.launch {
-                                                    BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
-                                                    Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
+                                                    if (toggleNearbyPoiBookmark(poi, bookmarks)) {
+                                                        BookmarkStore.removeBookmark(poi.latitude, poi.longitude)
+                                                        Toast.makeText(context, "Removed ${poi.name} bookmark", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
+                                                        Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
+                                                    }
                                                     bookmarks = BookmarkStore.loadBookmarks()
                                                 }
                                             }
@@ -1479,6 +1494,7 @@ private fun PoiRow(
     onOpenInMaps: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
+    onReportPoi: () -> Unit,
     onBookmarkPoi: () -> Unit
 ) {
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1558,6 +1574,17 @@ private fun PoiRow(
                 Icon(
                     imageVector = Icons.Filled.OpenInNew,
                     contentDescription = "Open in external maps",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(
+                onClick = onReportPoi,
+                modifier = Modifier.size(MIN_TOUCH_TARGET)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Flag,
+                    contentDescription = "Report outdated data for ${poi.name}",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )

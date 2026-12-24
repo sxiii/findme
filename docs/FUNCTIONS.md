@@ -58,6 +58,20 @@ purpose, inputs, outputs, and error behavior.
 
 ## UI Layer — `com.findme.app.ui.screens`
 
+### toggleNearbyPoiBookmark(poi: NearbyPoi, bookmarks: List<BookmarkedPlace>): Boolean
+**Purpose:** Decide whether the nearby-POI bookmark action should add or remove the POI.
+**Inputs:** POI coordinates and the current bookmark list.
+**Outputs:** `true` when the POI is already bookmarked and should be removed; `false` when it should be saved.
+**Errors:** None.
+**Side effects:** None.
+
+### buildStalePoiReport(poi: NearbyPoi): String
+**Purpose:** Build a shareable stale-data report containing the POI identity, coordinates, and exact OpenStreetMap source URL when available.
+**Inputs:** A nearby POI.
+**Outputs:** Plain-text report suitable for `Intent.EXTRA_TEXT`.
+**Errors:** None; reports without a source URL when the POI has no OSM link.
+**Side effects:** None.
+
 ### LocationScreen(isDarkMode: Boolean)
 **Purpose:** Main screen: GPS location button, place-name search, manual coordinate search, place info card, map, nearby POI list, GeoHack DB tab.
 **Inputs:** isDarkMode flag.

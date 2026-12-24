@@ -15,6 +15,7 @@ import com.findme.app.data.formatCoordinate
 import com.findme.app.data.formatDistance
 import com.findme.app.data.haversineMeters
 import com.findme.app.data.nearbyCacheMatches
+import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.NearbyPoiSnapshot
 
 class LocationDataTest {
@@ -316,6 +317,24 @@ class LocationDataTest {
     fun bookmarkDistanceAndBearing_invalidBookmark_returnsNull() {
         assertNull(bookmarkDistanceAndBearing(40.7128, -74.0060, BookmarkedPlace(latitude = Double.NaN, longitude = 1.0, name = "X", category = null)))
         assertNull(bookmarkDistanceAndBearing(40.7128, -74.0060, BookmarkedPlace(latitude = 1.0, longitude = Double.NaN, name = "X", category = null)))
+    }
+
+    @Test
+    fun nearbyPoi_staleReport_containsIdentityCoordinatesAndSource() {
+        val report = buildStalePoiReport(
+            NearbyPoi("Cafe", "food", 40.7128, -74.0060, osmUrl = "https://www.openstreetmap.org/node/123")
+        )
+        assertTrue(report.contains("Cafe"))
+        assertTrue(report.contains("40.712800, -74.006000"))
+        assertTrue(report.contains("https://www.openstreetmap.org/node/123"))
+    }
+
+    @Test
+    fun nearbyPoi_staleReport_withoutSourceStillContainsCoordinates() {
+        val report = buildStalePoiReport(NearbyPoi("Park", "park", 1.0, 2.0))
+        assertTrue(report.contains("Park"))
+        assertTrue(report.contains("1.000000, 2.000000"))
+        assertFalse(report.contains("OpenStreetMap source:"))
     }
 
     @Test
