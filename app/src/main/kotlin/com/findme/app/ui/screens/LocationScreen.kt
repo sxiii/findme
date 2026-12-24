@@ -119,6 +119,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     var mapStyle by remember { mutableStateOf(MapStyle.AUTO) }
     /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
     var prefsRestored by remember { mutableStateOf(false) }
+    var showClearBookmarksDialog by remember { mutableStateOf(false) }
 
     var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
 
@@ -184,11 +185,16 @@ fun LocationScreen(isDarkMode: Boolean) {
      * Re-fetches Overpass POIs only — no Nominatim reverse-geocode or GeoHack.
      * Used by the Nearby Refresh button, nearby-error Retry, and radius/category chips.
      */
-    suspend fun refreshNearbyPois(lat: Double, lon: Double) {
+    suspend fun refreshNearbyPois(
+        lat: Double,
+        lon: Double,
+        radiusMeters: Int = nearbyRadius,
+        category: String = nearbyCategory
+    ) {
         isNearbyLoading = true
         nearbyError = null
         nearbyFromCache = false
-        repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { result ->
+        repository.getNearbyPois(lat, lon, radiusMeters = radiusMeters, category = category).onSuccess { result ->
             nearbyPois = result.pois
             nearbyFromCache = result.fromCache
             if (!result.fromCache) {
@@ -212,11 +218,11 @@ fun LocationScreen(isDarkMode: Boolean) {
     }
 
     /** Cancels any in-flight search and refreshes Overpass POIs for the current location. */
-    fun refreshNearbyOnly() {
+    fun refreshNearbyOnly(radiusMeters: Int = nearbyRadius, category: String = nearbyCategory) {
         val current = location ?: return
         searchJob?.cancel()
         searchJob = scope.launch {
-            refreshNearbyPois(current.latitude, current.longitude)
+            refreshNearbyPois(current.latitude, current.longitude, radiusMeters, category)
         }
     }
 
@@ -722,7 +728,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyRadius == radius,
                                             onClick = {
                                                 nearbyRadius = radius
-                                                refreshNearbyOnly()
+                                                refreshNearbyOnly(radiusMeters = radius)
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
                                         )
@@ -740,7 +746,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyCategory == value,
                                             onClick = {
                                                 nearbyCategory = value
-                                                refreshNearbyOnly()
+                                                refreshNearbyOnly(category = value)
                                             },
                                             label = { Text(label) }
                                         )
@@ -1018,12 +1024,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             )
                             if (bookmarks.isNotEmpty()) {
                                 TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            BookmarkStore.clearAll()
-                                            bookmarks = BookmarkStore.loadBookmarks()
-                                        }
-                                    },
+                                    onClick = { showClearBookmarksDialog = true },
                                     contentPadding = PaddingValues(0.dp),
                                     modifier = Modifier.height(24.dp).semantics {
                                         contentDescription = "Clear all saved bookmarks"
@@ -1102,6 +1103,28 @@ fun LocationScreen(isDarkMode: Boolean) {
                 }
             }
         }
+    }
+
+    if (showClearBookmarksDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearBookmarksDialog = false },
+            title = { Text("Clear saved places?") },
+            text = { Text("This will permanently remove all saved bookmarks.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearBookmarksDialog = false
+                        scope.launch {
+                            BookmarkStore.clearAll()
+                            bookmarks = BookmarkStore.loadBookmarks()
+                        }
+                    }
+                ) { Text("Clear all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearBookmarksDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
