@@ -860,13 +860,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyRadius == radius,
                                             onClick = {
                                                 nearbyRadius = radius
-                                                if (offlineOnly) {
-                                                    location?.let { current ->
-                                                        loadNearbyOfflineOnly(current.latitude, current.longitude, radius, nearbyCategory)
-                                                    }
-                                                } else {
-                                                    refreshNearbyOnly(radiusMeters = radius)
-                                                }
+                                                refreshNearbyOnly(
+                                                    radiusMeters = radius,
+                                                    category = nearbyCategory
+                                                )
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
                                         )
@@ -884,13 +881,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             selected = nearbyCategory == value,
                                             onClick = {
                                                 nearbyCategory = value
-                                                if (offlineOnly) {
-                                                    location?.let { current ->
-                                                        loadNearbyOfflineOnly(current.latitude, current.longitude, nearbyRadius, value)
-                                                    }
-                                                } else {
-                                                    refreshNearbyOnly(category = value)
-                                                }
+                                                refreshNearbyOnly(
+                                                    radiusMeters = nearbyRadius,
+                                                    category = value
+                                                )
                                             },
                                             label = { Text(label) }
                                         )
