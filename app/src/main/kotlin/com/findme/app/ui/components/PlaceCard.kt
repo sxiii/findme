@@ -1,5 +1,6 @@
 package com.findme.app.ui.components
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -106,11 +107,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                             appendLine("Decimal: $decimalCoordinates")
                             appendLine("DMS: $dmsCoordinates")
                         }
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "Share place"))
+                        launchTextShare(context, "Share place", shareText)
                     },
                     modifier = Modifier.size(MIN_TOUCH_TARGET)
                 ) {
@@ -123,17 +120,17 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                 }
                 IconButton(
                     onClick = {
-                        val gmmIntentUri = Uri.parse("geo:${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}?q=${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}(${placeInfo.displayName})")
+                        val gmmIntentUri = Uri.parse(
+                            "geo:${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}?q=" +
+                                "${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}(${Uri.encode(placeInfo.displayName)})"
+                        )
                         val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
                             setPackage("com.google.android.apps.maps")
                         }
                         val canLaunchMap = mapIntent.resolveActivity(context.packageManager) != null
                         if (canLaunchMap) {
-                            try {
-                                context.startActivity(mapIntent)
-                            } catch (e: Exception) {
-                                openInBrowser(context, placeInfo.coordinates.latitude, placeInfo.coordinates.longitude)
-                            }
+                            runCatching { context.startActivity(mapIntent) }
+                                .onFailure { openInBrowser(context, placeInfo.coordinates.latitude, placeInfo.coordinates.longitude) }
                         } else {
                             openInBrowser(context, placeInfo.coordinates.latitude, placeInfo.coordinates.longitude)
                         }
@@ -200,10 +197,27 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
     }
 }
 
+private fun launchTextShare(context: Context, chooserTitle: String, text: String): Boolean {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    return try {
+        context.startActivity(Intent.createChooser(intent, chooserTitle))
+        true
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No sharing app is available", Toast.LENGTH_SHORT).show()
+        false
+    } catch (_: RuntimeException) {
+        Toast.makeText(context, "Unable to share this place", Toast.LENGTH_SHORT).show()
+        false
+    }
+}
+
 private fun openInBrowser(context: Context, lat: Double, lon: Double) {
     val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
-    val browserIntent = Intent(Intent.ACTION_VIEW, uri)
-    context.startActivity(browserIntent)
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        .onFailure { Toast.makeText(context, "No map app or browser is available", Toast.LENGTH_SHORT).show() }
 }
 
 @Composable

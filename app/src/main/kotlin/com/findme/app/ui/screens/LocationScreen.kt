@@ -1636,14 +1636,14 @@ private fun PoiRow(
         if (isBookmarked) append("Bookmarked. ") else append("Not bookmarked. ")
     }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onPoiClick)
-            .semantics {
-                contentDescription = poiDescription
-            },
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onPoiClick)
+                .semantics { contentDescription = poiDescription }
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

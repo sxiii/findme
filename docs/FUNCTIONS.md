@@ -30,9 +30,16 @@ purpose, inputs, outputs, and error behavior.
 **Purpose:** Display place information (description, address, coordinates) in a Material3 Card, including decimal and DMS coordinate rows, source summary text, per-row copy buttons, share button, bookmark button, and an "Open in external maps" button that opens the place in Google Maps or falls back to OpenStreetMap in a browser.
 **Inputs:** `placeInfo: PlaceInfo` — coordinates, address, description, displayName; `onBookmarkSaved` callback.
 **Outputs:** Compose UI (no return value).
-**Errors:** None; copy actions are wrapped in `ClipboardManager.setPrimaryClip` which never throws on valid input; map intent launch falls back to an OpenStreetMap browser URL if Google Maps is unavailable.
+**Errors:** Share and map/browser launches catch missing handlers and runtime launch failures, showing a short Toast instead of crashing; place names are URI-encoded before building map intents.
 **Side effects:** Writes to system clipboard on copy button press, saves to `BookmarkStore` on bookmark tap, launches external map intent/browser on "Open in maps".
 **Touch:** All icon buttons use a 48.dp minimum touch target.
+
+### launchTextShare(context: Context, chooserTitle: String, text: String): Boolean
+**Purpose:** Safely launch a plain-text Android share chooser from the main place card.
+**Inputs:** Android context, chooser title, and text payload.
+**Outputs:** `true` when the chooser starts; `false` when no handler exists or launch fails.
+**Errors:** Catches `ActivityNotFoundException` and other runtime launch failures; shows a short Toast.
+**Side effects:** Starts an `ACTION_SEND` chooser when supported.
 
 ### InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit)
 **Purpose:** Reusable row: label text, value text, trailing copy icon button.
