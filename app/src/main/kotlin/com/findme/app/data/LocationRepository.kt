@@ -203,7 +203,8 @@ class LocationRepository {
                     latitude = lat,
                     longitude = lon,
                     distanceMeters = dist,
-                    openingHours = elem.tags["opening_hours"]?.takeIf { it.isNotBlank() }
+                    openingHours = elem.tags["opening_hours"]?.takeIf { it.isNotBlank() },
+                    osmUrl = "https://www.openstreetmap.org/${elem.type}/${elem.id}"
                 )
             }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
                 .sortedBy { it.distanceMeters }

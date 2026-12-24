@@ -249,6 +249,18 @@ class LocationDataTest {
     }
 
     @Test
+    fun nearbyPoi_osmUrl_isOptionalAndPreserved() {
+        val poi = NearbyPoi(
+            name = "Cafe",
+            category = "cafe",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            osmUrl = "https://www.openstreetmap.org/node/123"
+        )
+        assertEquals("https://www.openstreetmap.org/node/123", poi.osmUrl)
+    }
+
+    @Test
     fun sortNearbyPois_byDistance_keepsOrder() {
         val pois = listOf(
             NearbyPoi("B", "cafe", 0.0, 0.0, 1000.0),

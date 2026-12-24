@@ -821,7 +821,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             },
                                             onOpenInMaps = {
                                                 val geoUri = android.net.Uri.parse(
-                                                    "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})"
+                                                    "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${android.net.Uri.encode(poi.name)})"
                                                 )
                                                 val mapIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri)
                                                 mapIntent.setPackage("com.google.android.apps.maps")
@@ -1594,6 +1594,23 @@ private fun PoiRow(
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
+            }
+            poi.osmUrl?.let { osmUrl ->
+                IconButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(osmUrl)))
+                        }
+                    },
+                    modifier = Modifier.size(MIN_TOUCH_TARGET)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.OpenInNew,
+                        contentDescription = "Open ${poi.name} OpenStreetMap source",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

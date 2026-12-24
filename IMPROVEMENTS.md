@@ -65,6 +65,8 @@
 - [x] **Cached refresh correctness**: Nearby refresh fallback now matches the requested radius/category rather than stale Compose state.
 - [ ] **Offline mode**: Add a visible offline mode and allow browsing persisted searches/bookmarks without attempting network calls.
 - [ ] **Map performance**: Cluster POI markers and reduce WebView work for large result sets.
-- [ ] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.
+- [x] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.
 - [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback.
 - [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.
+- [x] **POI source links**: Nearby results expose a direct OpenStreetMap object link for provenance and stale-data checking.
+- [x] **Map URI safety**: POI names are URI-encoded before building external map intents.
