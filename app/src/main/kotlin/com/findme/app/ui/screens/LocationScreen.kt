@@ -781,11 +781,12 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             originLatitude = originLat,
                                             originLongitude = originLon,
                                             bookmarks = bookmarks,
+                                            nearbyFromCache = nearbyFromCache,
                                             onPoiClick = {
-                                        // Re-center the in-app map on the tapped POI.
-                                        // External maps open only via the dedicated map-open action.
-                                        focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
-                                    },
+                                                // Re-center the in-app map on the tapped POI.
+                                                // External maps open only via the dedicated map-open action.
+                                                focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
+                                            },
                                             onOpenInMaps = {
                                                 val geoUri = android.net.Uri.parse(
                                                     "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})"
@@ -1438,7 +1439,6 @@ private fun PoiRow(
         append("${poi.category}. ")
         append("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away, bearing ${compassDirection(bearing)}. ")
         poi.openingHours?.let { append("Opening hours: $it. ") }
-        if (nearbyFromCache) append("Cached result — Overpass unreachable. ")
         if (isBookmarked) append("Bookmarked. ") else append("Not bookmarked. ")
     }
     Row(
