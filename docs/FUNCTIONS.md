@@ -12,6 +12,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** none; unknown sortBy falls back to distance order.
 **Side effects:** none.
 
+### clusterNearbyPois(pois: List<NearbyPoi>, gridSizeMeters: Double = 80.0): List<MapPoiCluster>
+**Purpose:** Group nearby POIs into geographic grid clusters so the embedded map stays responsive with large result sets.
+**Inputs:** POIs and a positive grid-cell size in meters.
+**Outputs:** stable clusters ordered by the first POI's input order; each cluster contains its member POIs and center coordinates.
+**Errors:** throws `IllegalArgumentException` for a non-finite or non-positive grid size; empty input returns an empty list.
+**Side effects:** none.
+
 ### bookmarkDistanceAndBearing(originLat: Double, originLon: Double, bookmark: BookmarkedPlace): Pair<Double, Double>?
 **Purpose:** Compute distance (meters) and bearing (degrees) from current location to a saved bookmark.
 **Inputs:** origin coordinates plus bookmark.
@@ -204,6 +211,12 @@ purpose, inputs, outputs, and error behavior.
 **Purpose:** Wrapper returned by `getNearbyPois` so the UI can badge cached / offline results.
 **Inputs:** POI list and cache flag.
 **Outputs:** Data class instance.
+**Errors:** None.
+
+### MapPoiCluster(pois: List<NearbyPoi>, latitude: Double, longitude: Double)
+**Purpose:** Represent POIs sharing one map-performance cluster cell and its geographic center.
+**Inputs:** member POIs and center latitude/longitude.
+**Outputs:** immutable cluster data used for map markers.
 **Errors:** None.
 
 ### LocationRepository.calculateDistanceMeters(lat1, lon1, lat2, lon2): Double

@@ -64,7 +64,7 @@
 - [x] **POI distance formatting**: Ensure the distance formatter handles very small (< 1m) distances without breaking the UI.
 - [x] **Cached refresh correctness**: Nearby refresh fallback now matches the requested radius/category rather than stale Compose state.
 - [x] **Offline nearby mode**: Add a visible toggle that serves matching persisted POI snapshots without contacting Overpass.
-- [ ] **Map performance**: Cluster POI markers and reduce WebView work for large result sets.
+- [x] **Map performance**: Cluster POI markers into 80m grid cells before generating WebView marker JavaScript; cluster popups show the grouped count.
 - [x] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.
 - [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback.
 - [x] **Offline cache age**: Cached nearby POI results show when they were saved so users can judge freshness during Overpass outages.

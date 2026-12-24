@@ -3,6 +3,7 @@ package com.findme.app.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 @Serializable
@@ -78,13 +79,45 @@ data class NearbyPoi(
     val osmUrl: String? = null
 )
 
-/** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
 data class NearbyFetchResult(
     val pois: List<NearbyPoi>,
     val fromCache: Boolean = false
 )
 
-/** Persisted last-successful nearby list for offline / Overpass-outage fallback. */
+/** Geographic cell of POIs rendered as one marker for map performance. */
+data class MapPoiCluster(
+    val pois: List<NearbyPoi>,
+    val latitude: Double,
+    val longitude: Double
+)
+
+/** Groups POIs into a deterministic latitude/longitude grid in meters. */
+fun clusterNearbyPois(
+    pois: List<NearbyPoi>,
+    gridSizeMeters: Double = 80.0
+): List<MapPoiCluster> {
+    require(gridSizeMeters.isFinite() && gridSizeMeters > 0.0) {
+        "gridSizeMeters must be finite and greater than zero"
+    }
+    if (pois.isEmpty()) return emptyList()
+    val metersPerDegree = 111_320.0
+    val buckets = linkedMapOf<Pair<Int, Int>, MutableList<NearbyPoi>>()
+    pois.forEach { poi ->
+        val latitudeScale = (metersPerDegree * kotlin.math.cos(Math.toRadians(poi.latitude))).coerceAtLeast(1.0)
+        val x = floor((poi.longitude * latitudeScale) / gridSizeMeters).toInt()
+        val y = floor((poi.latitude * metersPerDegree) / gridSizeMeters).toInt()
+        buckets.getOrPut(x to y) { mutableListOf() }.add(poi)
+    }
+    return buckets.values.map { members ->
+        MapPoiCluster(
+            pois = members.toList(),
+            latitude = members.map { it.latitude }.average(),
+            longitude = members.map { it.longitude }.average()
+        )
+    }
+}
+
+/** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
 @Serializable
 data class NearbyPoiSnapshot(
     val latitude: Double,

@@ -22,7 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.findme.app.data.LocationCoordinates
+import com.findme.app.data.MapPoiCluster
 import com.findme.app.data.NearbyPoi
+import com.findme.app.data.clusterNearbyPois
 
 enum class MapStyle(val label: String) {
     AUTO("Auto"),
@@ -260,7 +262,7 @@ private fun generateMapHtml(
     val centerLat = focusCoordinates?.latitude ?: latitude
     val centerLon = focusCoordinates?.longitude ?: longitude
     val centerZoom = if (focusCoordinates != null) 17 else 15
-    val poiMarkersJs = buildPoiMarkersJs(nearbyPois)
+    val poiMarkersJs = buildPoiMarkersJs(clusterNearbyPois(nearbyPois))
 
     return """
         <!DOCTYPE html>
@@ -349,27 +351,33 @@ private fun generateMapHtml(
     """.trimIndent()
 }
 
-private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
-    if (pois.isEmpty()) return ""
-    return pois.joinToString("\n") { poi ->
-        val escapedName = poi.name
-            .replace("\\", "\\\\")  // backslash -> double backslash
-            .replace("&", "&amp;")  // &
-            .replace("<", "&lt;")   // <
-            .replace(">", "&gt;")   // >
-            .replace("'", "\\'")   // ' -> escape in JS string
-            .replace("\n", " ")
-            .replace("\r", " ")
-        val escapedCategory = poi.category
+private fun buildPoiMarkersJs(clusters: List<MapPoiCluster>): String {
+    if (clusters.isEmpty()) return ""
+    return clusters.joinToString("\n") { cluster ->
+        val first = cluster.pois.first()
+        val escapedName = first.name
             .replace("\\", "\\\\")
             .replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
             .replace("'", "\\'")
             .replace("\n", " ")
-        val lat = poi.latitude
-        val lon = poi.longitude
-        "L.marker([$lat, $lon], { title: '$escapedName' }).addTo(map).bindPopup('<strong>$escapedName</strong><br/>$escapedCategory<br/>$lat, $lon');"
+            .replace("\r", " ")
+        val escapedCategory = first.category
+            .replace("\\", "\\\\")
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("'", "\\'")
+            .replace("\n", " ")
+        val count = cluster.pois.size
+        val title = if (count == 1) escapedName else "$escapedName (+${count - 1})"
+        val popup = if (count == 1) {
+            "<strong>$escapedName</strong><br/>$escapedCategory<br/>${first.latitude}, ${first.longitude}"
+        } else {
+            "<strong>$title</strong><br/>$count nearby places"
+        }
+        "L.marker([${cluster.latitude}, ${cluster.longitude}], { title: '$title' }).addTo(map).bindPopup('$popup');"
     }
 }
 

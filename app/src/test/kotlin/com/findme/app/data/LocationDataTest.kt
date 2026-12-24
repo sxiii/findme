@@ -17,6 +17,7 @@ import com.findme.app.data.haversineMeters
 import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.NearbyPoiSnapshot
+import com.findme.app.data.clusterNearbyPois
 
 class LocationDataTest {
 
@@ -211,6 +212,29 @@ class LocationDataTest {
         assertTrue("Expected ~90° eastbound, got $b", b in 89.0..91.0)
     }
 
+    @Test
+    fun clusterNearbyPois_groupsClosePoints_andKeepsDistantPointsSeparate() {
+        val pois = listOf(
+            NearbyPoi("A", "cafe", 40.000000, -74.000000),
+            NearbyPoi("B", "cafe", 40.000300, -74.000000),
+            NearbyPoi("C", "park", 40.010000, -74.000000)
+        )
+        val clusters = clusterNearbyPois(pois, gridSizeMeters = 80.0)
+        assertEquals(2, clusters.size)
+        assertEquals(2, clusters.first().pois.size)
+        assertEquals("A", clusters.first().pois.first().name)
+        assertEquals(1, clusters.last().pois.size)
+    }
+
+    @Test
+    fun clusterNearbyPois_rejectsInvalidGridSize() {
+        assertThrows(IllegalArgumentException::class.java) {
+            clusterNearbyPois(emptyList(), 0.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            clusterNearbyPois(emptyList(), Double.NaN)
+        }
+    }
     @Test
     fun nearbyCacheMatches_sameKey_accepts() {
         val snapshot = NearbyPoiSnapshot(
