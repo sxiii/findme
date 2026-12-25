@@ -79,6 +79,7 @@ import com.findme.app.data.toggleNearbyPoiBookmark
 import com.findme.app.data.buildStalePoiReport
 import com.findme.app.data.buildPoiShareText
 import com.findme.app.data.accessibilitySummary
+import com.findme.app.data.nearbyResultsAccessibilitySummary
 import com.findme.app.data.formatOpeningHoursLabel
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
