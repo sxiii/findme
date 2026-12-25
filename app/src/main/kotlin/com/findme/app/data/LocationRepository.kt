@@ -147,7 +147,7 @@ class LocationRepository {
         require(radiusMeters in 50..10000) { "Radius must be between 50 and 10000 meters." }
         require(limit in 1..100) { "Limit must be between 1 and 100." }
         try {
-            val poiCategory = PoiCategory.fromLabel(category)
+            val poiCategory = values().firstOrNull { it.name.equals(category, ignoreCase = true) } ?: ALL
             // Fetch all named POIs server-side; category filtering is done
             // client-side by poiCategory.matches() below. A single bracketed
             // keyword list (e.g. [amenity="restaurant"][name][amenity="cafe"][name])
