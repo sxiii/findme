@@ -86,6 +86,8 @@
 - [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback and now include clear buttons for latitude/longitude.
 - [x] **Offline cache age**: Cached nearby POI results show when they were saved so users can judge freshness during Overpass outages.
 - [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.
+- [x] **Saved-filter ergonomics**: Add a clearly labeled one-tap clear icon to the Saved places filter.
+- [x] **Share failure feedback**: Show a user-facing message when the device has no share target or launch fails.
 - [x] **Nearby result announcements**: TalkBack now announces result count, active radius/category, and cached status for the POI section.
 - [x] **Nearby filter chip semantics**: Radius and category chips announce their option and selected state to TalkBack.
 - [x] **POI source links**: Nearby results expose a direct OpenStreetMap object link for provenance and stale-data checking.

@@ -121,6 +121,16 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; negative counts are treated as zero and unknown categories fall back to their key.
 **Side effects:** None.
 
+### Saved bookmark filter clear control (inside `LocationScreen`)
+**Purpose:** Let users quickly reset the Saved-tab text filter without selecting text manually.
+**Behavior:** A clear icon appears while the bookmark filter is non-empty and clears only the filter value.
+**Errors:** None.
+
+### Safe share chooser feedback (inside `LocationScreen`)
+**Purpose:** Make unavailable share handlers visible instead of failing silently.
+**Behavior:** The chooser is launched when supported; otherwise a short Toast explains that no share target is available.
+**Errors:** Catches missing handlers and runtime launch failures.
+
 ### LocationScreen coordinate clear controls
 **Purpose:** Let users quickly replace the default latitude or longitude value without long-press selection.
 **Behavior:** Each non-empty coordinate field shows a clear button; tapping it empties only that field. The button exposes `Clear latitude` or `Clear longitude` to TalkBack.

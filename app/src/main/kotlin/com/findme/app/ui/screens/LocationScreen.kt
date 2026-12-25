@@ -1259,7 +1259,17 @@ fun LocationScreen(isDarkMode: Boolean) {
                             singleLine = true,
                             trailingIcon = {
                                 if (bookmarkQuery.isNotBlank()) {
-                                    TextButton(onClick = { bookmarkQuery = "" }) { Text("Clear") }
+                                    IconButton(
+                                        onClick = { bookmarkQuery = "" },
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Clear saved places filter"
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = null
+                                        )
+                                    }
                                 }
                             }
                         )
@@ -1374,11 +1384,17 @@ private fun launchShareIntent(context: Context, chooserTitle: String, text: Stri
         putExtra(Intent.EXTRA_TEXT, text)
     }
     return try {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            Toast.makeText(context, "No app available to share this", Toast.LENGTH_SHORT).show()
+            return false
+        }
         context.startActivity(Intent.createChooser(intent, chooserTitle))
         true
     } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app available to share this", Toast.LENGTH_SHORT).show()
         false
     } catch (_: RuntimeException) {
+        Toast.makeText(context, "Unable to open sharing", Toast.LENGTH_SHORT).show()
         false
     }
 }
