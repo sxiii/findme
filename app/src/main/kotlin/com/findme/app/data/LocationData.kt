@@ -172,6 +172,21 @@ fun accessibilitySummary(radiusMeters: Int, category: String, sortBy: String): S
     }
     return "Nearby filters: $radiusLabel radius, $categoryLabel category, sorted by $sortLabel"
 }
+
+/** Builds a concise TalkBack announcement for the visible nearby-results section. */
+fun nearbyResultsAccessibilitySummary(
+    resultCount: Int,
+    radiusMeters: Int,
+    category: String,
+    fromCache: Boolean
+): String {
+    val count = resultCount.coerceAtLeast(0)
+    val filters = accessibilitySummary(radiusMeters, category, "distance")
+        .removePrefix("Nearby filters: ")
+    val source = if (fromCache) " Showing cached results." else ""
+    return "$count nearby places. $filters.$source"
+}
+
 /** Formats raw OSM opening-hours text for compact nearby-POI display. */
 fun formatOpeningHoursLabel(openingHours: String): String {
     val value = openingHours.trim()

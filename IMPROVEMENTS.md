@@ -86,6 +86,7 @@
 - [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback.
 - [x] **Offline cache age**: Cached nearby POI results show when they were saved so users can judge freshness during Overpass outages.
 - [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.
+- [x] **Nearby result announcements**: TalkBack now announces result count, active radius/category, and cached status for the POI section.
 - [x] **POI source links**: Nearby results expose a direct OpenStreetMap object link for provenance and stale-data checking.
 - [x] **Map URI safety**: POI names are URI-encoded before building external map intents.
 - [x] **POI bookmark toggle**: Let users remove a nearby POI bookmark from the same action instead of requiring the Saved tab.

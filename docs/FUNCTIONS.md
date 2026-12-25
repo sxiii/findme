@@ -114,6 +114,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; unknown keys fall back to their raw values.
 **Side effects:** None.
 
+### nearbyResultsAccessibilitySummary(resultCount: Int, radiusMeters: Int, category: String, fromCache: Boolean): String
+**Purpose:** Build a concise TalkBack announcement for the nearby-results section, including result count, active filter scope, and whether the data is cached.
+**Inputs:** visible result count, radius in meters, category key, and cached-result flag.
+**Outputs:** Human-readable summary suitable for a Compose `contentDescription`.
+**Errors:** None; negative counts are treated as zero and unknown categories fall back to their key.
+**Side effects:** None.
+
 ### Recent-search clear confirmation (inside `LocationScreen`)
 **Purpose:** Prevent accidental deletion of the user's recent-search history.
 **Behavior:** The Recent Searches `Clear All` action opens a confirmation dialog; history is cleared only after the user confirms, while Cancel leaves it unchanged.

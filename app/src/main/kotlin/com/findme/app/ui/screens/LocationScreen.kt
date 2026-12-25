@@ -813,7 +813,16 @@ fun LocationScreen(isDarkMode: Boolean) {
                             "atm" to "ATM"
                         )
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    contentDescription = nearbyResultsAccessibilitySummary(
+                                        nearbyPois.size,
+                                        nearbyRadius,
+                                        nearbyCategory,
+                                        nearbyFromCache
+                                    )
+                                },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Column(

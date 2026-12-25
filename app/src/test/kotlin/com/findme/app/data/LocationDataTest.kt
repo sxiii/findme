@@ -20,6 +20,7 @@ import com.findme.app.data.NearbyPoiSnapshot
 import com.findme.app.data.accessibilitySummary
 import com.findme.app.data.clusterNearbyPois
 import com.findme.app.data.formatOpeningHoursLabel
+import com.findme.app.data.nearbyResultsAccessibilitySummary
 
 class LocationDataTest {
 
@@ -34,6 +35,18 @@ class LocationDataTest {
             accessibilitySummary(500, "all", "distance")
         )
     }
+    @Test
+    fun nearbyResultsAccessibilitySummary_includesCountFiltersAndCacheState() {
+        assertEquals(
+            "3 nearby places. 500 m radius, Food category, sorted by distance.",
+            nearbyResultsAccessibilitySummary(3, 500, "food", false)
+        )
+        assertEquals(
+            "0 nearby places. 2 km radius, All category, sorted by distance. Showing cached results.",
+            nearbyResultsAccessibilitySummary(-2, 2000, "all", true)
+        )
+    }
+
     @Test
     fun formatOpeningHoursLabel_normalizesCommonValues() {
         assertEquals("Open 24/7", formatOpeningHoursLabel(" 24/7 "))
