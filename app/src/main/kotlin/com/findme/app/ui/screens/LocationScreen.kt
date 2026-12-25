@@ -835,7 +835,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                             "grocery" to "Grocery",
                             "hospital" to "Hospital",
                             "parking" to "Parking",
-                            "atm" to "ATM"
+                            "atm" to "ATM",
+                            "leisure" to "Leisure"
                         )
                         Card(
                             modifier = Modifier
@@ -1515,7 +1516,7 @@ private fun recentSearchChipLabel(entry: SearchHistoryEntry): String {
     return String.format(Locale.US, "%.4f, %.4f", entry.latitude, entry.longitude)
 }
 
-/** Returns a category icon for common OSM POI amenity/shop/tourism values. */
+/** Returns a category icon for common OSM POI amenity/shop/tourism/leisure values. */
 private fun poiIconFor(category: String): androidx.compose.ui.graphics.vector.ImageVector = when (category.lowercase()) {
     "restaurant", "fast_food", "cafe", "bar", "pub" -> Icons.Filled.Restaurant
     "hospital", "clinic", "doctors", "pharmacy" -> Icons.Filled.LocalHospital
@@ -1524,6 +1525,7 @@ private fun poiIconFor(category: String): androidx.compose.ui.graphics.vector.Im
     "atm", "bank" -> Icons.Filled.Atm
     "school", "university", "college" -> Icons.Filled.School
     "shop", "supermarket", "convenience" -> Icons.Filled.ShoppingBag
+    "park", "playground", "cinema", "theatre", "gym", "stadium" -> Icons.Filled.Place
     else -> Icons.Filled.Place
 }
 

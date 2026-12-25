@@ -113,9 +113,13 @@ class LocationRepository {
         GROCERY(setOf("supermarket", "convenience", "grocery", "marketplace", "butcher", "greengrocer")),
         HOSPITAL(setOf("hospital", "clinic", "doctors", "dentist", "veterinary")),
         PARKING(setOf("parking", "parking_space", "parking_entrance")),
-        ATM(setOf("atm", "bank"));
+        ATM(setOf("atm", "bank")),
+        LEISURE(setOf("park", "playground", "cinema", "theatre", "nightclub", "gym", "swimming_pool", "stadium", "zoo", "amusement_arcade", "golf_course", "marina"));
 
         fun matches(categoryTag: String?): Boolean = if (this == ALL) true else categoryTag?.lowercase() in keywords
+
+        /** Safely resolves a category string from the UI, falling back to ALL when unrecognised. */
+        fun fromLabel(label: String): PoiCategory = values().firstOrNull { it.name.equals(label, ignoreCase = true) } ?: ALL
     }
 
     /** Last successful nearby fetch; reused when Overpass is unreachable for the same query key. */
@@ -143,7 +147,7 @@ class LocationRepository {
         require(radiusMeters in 50..10000) { "Radius must be between 50 and 10000 meters." }
         require(limit in 1..100) { "Limit must be between 1 and 100." }
         try {
-            val poiCategory = PoiCategory.valueOf(category.uppercase())
+            val poiCategory = PoiCategory.fromLabel(category)
             // Fetch all named POIs server-side; category filtering is done
             // client-side by poiCategory.matches() below. A single bracketed
             // keyword list (e.g. [amenity="restaurant"][name][amenity="cafe"][name])

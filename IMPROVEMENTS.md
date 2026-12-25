@@ -70,7 +70,8 @@
 
 ## Suggested next improvements
 - [x] **PlaceCard intent safety**: Guard share/browser launches and encode place names so devices without handlers cannot crash the main result card.
-- [ ] **POI TalkBack focus clarity**: Keep the POI summary and each action independently focusable without duplicate row announcements.
+- [x] **POI TalkBack focus clarity**: Keep the POI summary and each action independently focusable without duplicate row announcements.
+- [x] **Expanded leisure category**: Added Leisure POI category (parks, playgrounds, cinemas, gyms) with safe fromLabel fallback.
 - [x] **Nearby filter refresh correctness**: Pass the selected radius/category into the refresh request so Compose state changes cannot trigger a query with stale filters.
 - [x] **Destructive-action safety**: Confirm before clearing all saved bookmarks to prevent accidental data loss.
 - [x] **Accessibility (TalkBack)**: Tab descriptions now announce the tab title and selected state; cached/offline POI status has an explicit announcement.
