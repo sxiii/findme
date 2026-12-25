@@ -114,6 +114,11 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; unknown keys fall back to their raw values.
 **Side effects:** None.
 
+### Recent-search clear confirmation (inside `LocationScreen`)
+**Purpose:** Prevent accidental deletion of the user's recent-search history.
+**Behavior:** The Recent Searches `Clear All` action opens a confirmation dialog; history is cleared only after the user confirms, while Cancel leaves it unchanged.
+**Errors:** None; DataStore failures remain contained by the existing coroutine lifecycle.
+
 ### Nearby filter changes (inside `LocationScreen`)
 **Purpose:** Apply radius and category changes to the nearby-POI view.
 **Behavior:** When Offline mode is enabled, the selected filter loads only a matching persisted snapshot and never contacts Overpass. When Offline mode is disabled, the change refreshes nearby POIs from the network.

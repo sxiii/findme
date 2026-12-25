@@ -179,6 +179,7 @@ fun LocationScreen(isDarkMode: Boolean) {
     /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
     var prefsRestored by remember { mutableStateOf(false) }
     var showClearBookmarksDialog by remember { mutableStateOf(false) }
+    var showClearRecentSearchesDialog by remember { mutableStateOf(false) }
 
     var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
 
@@ -679,12 +680,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     TextButton(
-                                        onClick = {
-                                            scope.launch {
-                                                SearchHistoryStore.clearSearchHistory()
-                                                recentSearches = emptyList()
-                                            }
-                                        },
+                                        onClick = { showClearRecentSearchesDialog = true },
                                         contentPadding = PaddingValues(0.dp),
                                         modifier = Modifier.height(24.dp).semantics {
                                             contentDescription = "Clear all recent searches"
@@ -1283,6 +1279,28 @@ fun LocationScreen(isDarkMode: Boolean) {
                 }
             }
         }
+    }
+
+    if (showClearRecentSearchesDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearRecentSearchesDialog = false },
+            title = { Text("Clear recent searches?") },
+            text = { Text("This will permanently remove all recent search locations.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearRecentSearchesDialog = false
+                        scope.launch {
+                            SearchHistoryStore.clearSearchHistory()
+                            recentSearches = emptyList()
+                        }
+                    }
+                ) { Text("Clear all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearRecentSearchesDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showClearBookmarksDialog) {
