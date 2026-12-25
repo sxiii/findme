@@ -83,10 +83,11 @@
 - [x] **Offline nearby mode**: Add a visible toggle that serves matching persisted POI snapshots without contacting Overpass.
 - [x] **Map performance**: Cluster POI markers into 80m grid cells before generating WebView marker JavaScript; cluster popups show the grouped count.
 - [x] **Source controls**: Let users open the exact OSM/Overpass source record for a POI and report stale data.
-- [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback.
+- [x] **Search usability**: Add one-tap deletion for individual recent places; coordinate fields retain centralized validation feedback and now include clear buttons for latitude/longitude.
 - [x] **Offline cache age**: Cached nearby POI results show when they were saved so users can judge freshness during Overpass outages.
 - [ ] **Testing**: Add Compose UI tests for tab navigation, destructive actions, and TalkBack semantics.
 - [x] **Nearby result announcements**: TalkBack now announces result count, active radius/category, and cached status for the POI section.
+- [x] **Nearby filter chip semantics**: Radius and category chips announce their option and selected state to TalkBack.
 - [x] **POI source links**: Nearby results expose a direct OpenStreetMap object link for provenance and stale-data checking.
 - [x] **Map URI safety**: POI names are URI-encoded before building external map intents.
 - [x] **POI bookmark toggle**: Let users remove a nearby POI bookmark from the same action instead of requiring the Saved tab.

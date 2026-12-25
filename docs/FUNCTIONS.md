@@ -121,6 +121,15 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None; negative counts are treated as zero and unknown categories fall back to their key.
 **Side effects:** None.
 
+### LocationScreen coordinate clear controls
+**Purpose:** Let users quickly replace the default latitude or longitude value without long-press selection.
+**Behavior:** Each non-empty coordinate field shows a clear button; tapping it empties only that field. The button exposes `Clear latitude` or `Clear longitude` to TalkBack.
+**Errors:** None; normal centralized coordinate validation still handles an empty field when search is submitted.
+
+### Nearby radius and category chip semantics
+**Purpose:** Make nearby filter choices understandable to TalkBack users.
+**Behavior:** Each radius and category chip announces its option and whether it is selected, while retaining the existing click-to-refresh behavior.
+**Errors:** None.
 ### Recent-search clear confirmation (inside `LocationScreen`)
 **Purpose:** Prevent accidental deletion of the user's recent-search history.
 **Behavior:** The Recent Searches `Clear All` action opens a confirmation dialog; history is cleared only after the user confirms, while Cancel leaves it unchanged.

@@ -626,14 +626,38 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     onValueChange = { latInput = it },
                                     label = { Text("Lat") },
                                     modifier = Modifier.weight(1f),
-                                    singleLine = true
+                                    singleLine = true,
+                                    trailingIcon = {
+                                        if (latInput.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = { latInput = "" },
+                                                modifier = Modifier.semantics {
+                                                    contentDescription = "Clear latitude"
+                                                }
+                                            ) {
+                                                Icon(Icons.Filled.Delete, contentDescription = null)
+                                            }
+                                        }
+                                    }
                                 )
                                 OutlinedTextField(
                                     value = lonInput,
                                     onValueChange = { lonInput = it },
                                     label = { Text("Lon") },
                                     modifier = Modifier.weight(1f),
-                                    singleLine = true
+                                    singleLine = true,
+                                    trailingIcon = {
+                                        if (lonInput.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = { lonInput = "" },
+                                                modifier = Modifier.semantics {
+                                                    contentDescription = "Clear longitude"
+                                                }
+                                            ) {
+                                                Icon(Icons.Filled.Delete, contentDescription = null)
+                                            }
+                                        }
+                                    }
                                 )
                             }
                             Button(
@@ -912,6 +936,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 ) {
                                     val radiusOptions = listOf(250, 500, 1000, 2000)
                                     radiusOptions.forEach { radius ->
+                                        val radiusLabel = if (radius >= 1000) "${radius / 1000} km" else "${radius} m"
                                         FilterChip(
                                             selected = nearbyRadius == radius,
                                             onClick = {
@@ -921,7 +946,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     category = nearbyCategory
                                                 )
                                             },
-                                            label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
+                                            modifier = Modifier.semantics {
+                                                contentDescription = "Search radius $radiusLabel, ${if (nearbyRadius == radius) "selected" else "not selected"}"
+                                            },
+                                            label = { Text(radiusLabel) }
                                         )
                                     }
                                 }
@@ -941,6 +969,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     radiusMeters = nearbyRadius,
                                                     category = value
                                                 )
+                                            },
+                                            modifier = Modifier.semantics {
+                                                contentDescription = "Nearby category $label, ${if (nearbyCategory == value) "selected" else "not selected"}"
                                             },
                                             label = { Text(label) }
                                         )
