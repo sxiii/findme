@@ -91,6 +91,55 @@ import kotlinx.coroutines.launch
 
 private val MIN_TOUCH_TARGET = 48.dp
 
+/** Safely opens a nearby POI in Google Maps or an OpenStreetMap browser fallback. */
+private fun launchPoiMap(context: Context, poi: NearbyPoi): Boolean {
+    val geoUri = Uri.parse(
+        "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${Uri.encode(poi.name)})"
+    )
+    val mapIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        setPackage("com.google.android.apps.maps")
+    }
+    return runCatching {
+        if (mapIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(mapIntent)
+            true
+        } else {
+            val browserIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse(
+                    "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}" +
+                        "#map=16/${poi.latitude}/${poi.longitude}"
+                )
+            )
+            if (browserIntent.resolveActivity(context.packageManager) == null) {
+                Toast.makeText(context, "No map application available", Toast.LENGTH_SHORT).show()
+                false
+            } else {
+                context.startActivity(browserIntent)
+                true
+            }
+        }
+    }.getOrElse {
+        Toast.makeText(context, "Unable to open maps", Toast.LENGTH_SHORT).show()
+        false
+    }
+}
+
+/** Safely opens the exact OpenStreetMap source record for a nearby POI. */
+private fun launchPoiSource(context: Context, osmUrl: String): Boolean = runCatching {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(osmUrl))
+    if (intent.resolveActivity(context.packageManager) == null) {
+        Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show()
+        false
+    } else {
+        context.startActivity(intent)
+        true
+    }
+}.getOrElse {
+    Toast.makeText(context, "Unable to open source", Toast.LENGTH_SHORT).show()
+    false
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationScreen(isDarkMode: Boolean) {
@@ -934,25 +983,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
                                             },
                                             onOpenInMaps = {
-                                                val geoUri = android.net.Uri.parse(
-                                                    "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${android.net.Uri.encode(poi.name)})"
-                                                )
-                                                val mapIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri)
-                                                mapIntent.setPackage("com.google.android.apps.maps")
-                                                if (mapIntent.resolveActivity(context.packageManager) != null) {
-                                                    runCatching { context.startActivity(mapIntent) }
-                                                } else {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            android.content.Intent(
-                                                                android.content.Intent.ACTION_VIEW,
-                                                                android.net.Uri.parse(
-                                                                    "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"
-                                                                )
-                                                            )
-                                                        )
-                                                    }
-                                                }
+                                                launchPoiMap(context, poi)
                                             },
                                             onCopyCoordinates = {
                                                 val clip = ClipData.newPlainText(
@@ -1647,7 +1678,13 @@ private fun PoiRow(
                 modifier = Modifier
                     .weight(1f)
                     .clickable(onClick = onPoiClick)
-                    .semantics { contentDescription = poiDescription }
+                    .clearAndSetSemantics {
+                        contentDescription = poiDescription
+                        onClick(label = "Focus ${poi.name} on map") {
+                            onPoiClick()
+                            true
+                        }
+                    }
             ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1762,11 +1799,7 @@ private fun PoiRow(
             }
             poi.osmUrl?.let { osmUrl ->
                 IconButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(osmUrl)))
-                        }
-                    },
+                    onClick = { launchPoiSource(context, osmUrl) },
                     modifier = Modifier.size(MIN_TOUCH_TARGET)
                 ) {
                     Icon(

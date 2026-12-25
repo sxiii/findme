@@ -64,6 +64,8 @@
 - [x] **Nearby filter announcements**: expose selected radius, category, and sort order in one concise accessibility summary.
 - [x] **POI action-row layout**: keep the descriptive POI summary and horizontally scrollable actions in separate layout regions so narrow screens do not compress or hide controls.
 - [x] **Map fallback safety**: contain browser-launch failures from the map FAB and report the unavailable handler without crashing the screen.
+- [x] **POI TalkBack focus clarity**: the POI summary is one clear semantic node with an explicit focus-map action, avoiding duplicate child announcements.
+- [x] **Centralized POI launch safety**: Google Maps, browser fallback, and exact OSM source links now share guarded launch helpers with user feedback when no handler exists.
 
 ## Suggested next improvements
 - [x] **PlaceCard intent safety**: Guard share/browser launches and encode place names so devices without handlers cannot crash the main result card.

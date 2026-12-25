@@ -133,8 +133,22 @@ purpose, inputs, outputs, and error behavior.
 
 ### Nearby POI action-row layout (inside `LocationScreen`)
 **Purpose:** Keep the descriptive POI summary and its action controls independently usable on narrow screens and with TalkBack.
-**Behavior:** The summary is a separate clickable row; the horizontally scrollable action row is placed below it so action buttons are not compressed beside long POI names.
+**Behavior:** The summary is a separate clickable row; the horizontally scrollable action row is placed below it so action buttons are not compressed beside long POI names. The summary uses a single clear semantics node so TalkBack does not repeat its child text.
 **Errors:** None; actions retain their existing guarded launch behavior.
+
+### launchPoiMap(context: Context, poi: NearbyPoi): Boolean [local to `LocationScreen`]
+**Purpose:** Open a nearby POI in the installed Google Maps app or an OpenStreetMap browser fallback.
+**Inputs:** Android context and POI coordinates/name.
+**Outputs:** `true` when a map or browser activity starts; `false` when no handler exists or launch fails.
+**Errors:** Catches missing handlers and runtime launch failures; shows a short Toast instead of crashing or failing silently.
+**Side effects:** Starts an external `ACTION_VIEW` activity; URI-encodes the POI name in the `geo:` query.
+
+### launchPoiSource(context: Context, osmUrl: String): Boolean [local to `PoiRow`]
+**Purpose:** Open a POI's exact OpenStreetMap source record safely.
+**Inputs:** Android context and source URL returned by Overpass.
+**Outputs:** `true` when the browser activity starts; `false` for malformed URLs, missing handlers, or launch failures.
+**Errors:** Catches runtime launch failures and shows a short Toast.
+**Side effects:** Starts an external `ACTION_VIEW` activity.
 
 ### MapView browser fallback (inside `MapView`)
 **Purpose:** Open the current map location in OpenStreetMap when the Google Maps handler is unavailable.
