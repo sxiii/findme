@@ -1030,8 +1030,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                         )
                         if (visibleBookmarks.isEmpty()) {
                             EmptyStateCard(
+                                title = if (bookmarkQuery.isBlank()) "No saved places" else "No matches",
                                 message = if (bookmarkQuery.isBlank()) {
-                                    "No bookmarks saved yet."
+                                    "No bookmarks saved yet. Tap the bookmark icon on a place to save it here."
                                 } else {
                                     "No saved places match your filter."
                                 },
