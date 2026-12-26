@@ -75,7 +75,11 @@ data class NearbyPoi(
     val distanceMeters: Double = 0.0,
     val openingHours: String? = null,
     /** Direct link to the OpenStreetMap source page for this POI (node/way/relation). */
-    val osmUrl: String? = null
+    val osmUrl: String? = null,
+    /** OSM `review:rating` average (0..5) when the POI has reviews; null when absent. */
+    val rating: Double? = null,
+    /** OSM `review:count` — number of reviews behind [rating]; null when unknown. */
+    val reviewCount: Int? = null
 )
 
 /** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
@@ -204,14 +208,28 @@ fun formatDistance(meters: Double, unit: DistanceUnit, locale: java.util.Locale?
 }
 
 /**
- * Sort nearby POIs for display. `sortBy` is "distance" (default when unknown)
- * or "name" (case-insensitive, stable). Returns a new list; input is untouched.
+ * Sort nearby POIs for display. `sortBy` is "distance" (default when unknown),
+ * "name" (case-insensitive, stable), or "rating" (highest OSM review:rating
+ * first; unreviewed POIs last since their null rating scores 0.0 — the minimum
+ * of OSM's 0..5 scale; ties broken by review count then distance).
+ * Returns a new list; input is untouched.
  */
 fun sortNearbyPois(pois: List<NearbyPoi>, sortBy: String): List<NearbyPoi> =
     when (sortBy.lowercase(Locale.US)) {
         "name" -> pois.sortedBy { it.name.lowercase(Locale.US) }
+        "rating" -> pois.sortedWith(
+            compareByDescending<NearbyPoi> { it.rating ?: 0.0 }
+                .thenByDescending { it.reviewCount ?: 0 }
+                .thenBy { it.distanceMeters }
+        )
         else -> pois.sortedBy { it.distanceMeters }
     }
+
+/** Compact "★ 4.5 (12)" label for a POI rating; null when the POI has no rating. */
+fun formatPoiRating(poi: NearbyPoi): String? = poi.rating?.let { rating ->
+    val count = poi.reviewCount?.let { " ($it)" } ?: ""
+    "★ ${String.format(Locale.US, "%.1f", rating)}$count"
+}
 
 /**
  * Distance (meters) and bearing (degrees) from an origin to a bookmark.
@@ -230,19 +248,28 @@ fun bookmarkDistanceAndBearing(
     return distance to bearing
 }
 
-/** Filter bookmarks by name, category, or coordinates; empty query returns all items. */
-fun filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace> {
+/**
+ * Filter bookmarks by name, category, or coordinates. Empty query returns all
+ * items. [category] optionally restricts the result to bookmarks whose category
+ * matches (case-insensitive); when set, bookmarks without a category are excluded.
+ * Result is always newest-first.
+ */
+fun filterBookmarks(
+    bookmarks: List<BookmarkedPlace>,
+    query: String,
+    category: String? = null
+): List<BookmarkedPlace> {
     val normalized = query.trim().lowercase(Locale.US)
-    if (normalized.isBlank()) return bookmarks.sortedByDescending { it.savedAt }
-
-    return bookmarks
-        .filter { bookmark ->
-            buildString {
-                bookmark.name?.let { append(it).append(' ') }
-                bookmark.category?.let { append(it).append(' ') }
-                append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
-            }.lowercase(Locale.US).contains(normalized)
-        }
-        .sortedByDescending { it.savedAt }
+    val filtered = bookmarks.filter { bookmark ->
+        val categoryMatches = category == null ||
+            (bookmark.category?.equals(category, ignoreCase = true) ?: false)
+        if (!categoryMatches) return@filter false
+        if (normalized.isBlank()) return@filter true
+        buildString {
+            bookmark.name?.let { append(it).append(' ') }
+            bookmark.category?.let { append(it).append(' ') }
+            append(String.format(Locale.US, "%.6f, %.6f", bookmark.latitude, bookmark.longitude))
+        }.lowercase(Locale.US).contains(normalized)
+    }
+    return filtered.sortedByDescending { it.savedAt }
 }
-

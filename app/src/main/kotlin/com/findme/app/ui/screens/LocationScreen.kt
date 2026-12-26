@@ -66,6 +66,7 @@ import com.findme.app.data.BookmarkedPlace
 import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
+import com.findme.app.data.formatPoiRating
 import com.findme.app.data.OverpassCenter
 import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
@@ -112,6 +113,8 @@ fun LocationScreen(isDarkMode: Boolean) {
 
     var bookmarks by remember { mutableStateOf<List<BookmarkedPlace>>(emptyList()) }
     var bookmarkQuery by remember { mutableStateOf("") }
+    /** Active category filter on the Saved tab; "all" means no category filter. */
+    var bookmarkCategory by remember { mutableStateOf("all") }
     var distanceUnit by remember { mutableStateOf(DistanceUnit.METRIC) }
     var nearbyRadius by remember { mutableStateOf(500) }
     var nearbyCategory by remember { mutableStateOf("all") }
@@ -754,7 +757,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    listOf("distance" to "By distance", "name" to "By name").forEach { (value, label) ->
+                                    listOf("distance" to "By distance", "name" to "By name", "rating" to "By rating").forEach { (value, label) ->
                                         FilterChip(
                                             selected = nearbySort == value,
                                             onClick = {
@@ -764,7 +767,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         )
                                     }
                                 }
-                                if (nearbyPois.isEmpty() && !isNearbyLoading) {
+                                if (nearbyPois.isEmpty() && !isNearbyLoading && nearbyError == null) {
                                     EmptyStateCard(
                                         title = "No nearby places found",
                                         message = "Try widening the radius or switching the category filter.",
@@ -820,6 +823,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     appendLine(poi.category)
                                                     appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
                                                     appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
+                                                    formatPoiRating(poi)?.let { appendLine("Rating: $it") }
                                                     poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
                                                     poi.openingHours?.let { appendLine("Opening hours: $it") }
                                                 }
@@ -834,6 +838,13 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
                                                     Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
                                                     bookmarks = BookmarkStore.loadBookmarks()
+                                                }
+                                            },
+                                            onOpenOsmSource = poi.osmUrl?.let { url ->
+                                                {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                    }
                                                 }
                                             }
                                         )
@@ -1010,7 +1021,23 @@ fun LocationScreen(isDarkMode: Boolean) {
                             onAction = { selectedTab = 0 }
                         )
                     } else {
-                        val visibleBookmarks = filterBookmarks(bookmarks, bookmarkQuery)
+                        val bookmarkCategories = remember(bookmarks) {
+                            bookmarks.mapNotNull { it.category?.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
+                                .sortedBy { it.lowercase(Locale.US) }
+                        }
+                        // A deleted bookmark can make the selected filter vanish; reset to "all".
+                        LaunchedEffect(bookmarkCategories) {
+                            if (bookmarkCategory != "all" && bookmarkCategory !in bookmarkCategories) {
+                                bookmarkCategory = "all"
+                            }
+                        }
+                        val visibleBookmarks = filterBookmarks(
+                            bookmarks,
+                            bookmarkQuery,
+                            category = if (bookmarkCategory == "all") null else bookmarkCategory
+                        )
                         Text(
                             "Saved Places (${visibleBookmarks.size}/${bookmarks.size})",
                             style = MaterialTheme.typography.titleSmall,
@@ -1028,13 +1055,36 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                             }
                         )
+                        if (bookmarkCategories.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = bookmarkCategory == "all",
+                                    onClick = { bookmarkCategory = "all" },
+                                    label = { Text("All") }
+                                )
+                                bookmarkCategories.forEach { category ->
+                                    FilterChip(
+                                        selected = bookmarkCategory == category,
+                                        onClick = { bookmarkCategory = category },
+                                        label = { Text(category) }
+                                    )
+                                }
+                            }
+                        }
                         if (visibleBookmarks.isEmpty()) {
                             EmptyStateCard(
-                                title = if (bookmarkQuery.isBlank()) "No saved places" else "No matches",
-                                message = if (bookmarkQuery.isBlank()) {
-                                    "No bookmarks saved yet. Tap the bookmark icon on a place to save it here."
-                                } else {
-                                    "No saved places match your filter."
+                                title = if (bookmarkQuery.isBlank() && bookmarkCategory == "all") "No saved places" else "No matches",
+                                message = when {
+                                    bookmarkQuery.isBlank() ->
+                                        "No bookmarks saved yet. Tap the bookmark icon on a place to save it here."
+                                    bookmarkCategory == "all" -> "No saved places match your filter."
+                                    else -> "No saved places match category \"$bookmarkCategory\"."
                                 },
                                 icon = Icons.Filled.BookmarkBorder,
                                 contentDescription = "No matching bookmarks"
@@ -1434,7 +1484,8 @@ private fun PoiRow(
     onOpenInMaps: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
-    onBookmarkPoi: () -> Unit
+    onBookmarkPoi: () -> Unit,
+    onOpenOsmSource: (() -> Unit)? = null
 ) {
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     Row(
@@ -1460,6 +1511,13 @@ private fun PoiRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                formatPoiRating(poi)?.let { ratingLabel ->
+                    Text(
+                        text = ratingLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 poi.openingHours?.let {
                     Text(
                         text = "• $it",
@@ -1474,6 +1532,20 @@ private fun PoiRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
+            // Clickable OSM source link (only when the POI came from an OSM node/way/relation).
+            if (poi.osmUrl != null && onOpenOsmSource != null) {
+                TextButton(
+                    onClick = onOpenOsmSource,
+                    contentPadding = PaddingValues(start = 4.dp, top = 0.dp, end = 8.dp, bottom = 0.dp),
+                    modifier = Modifier.height(24.dp)
+                ) {
+                    Text(
+                        "OSM source",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
         Row(
             modifier = Modifier
