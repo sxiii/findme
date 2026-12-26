@@ -54,9 +54,18 @@
 - [x] **Accessibility (remaining)**: TalkBack traversal order / semantics for POI action icon row and tab pager.
 - [x] **Share current map view**: one-tap share of lat/lon + place name + OpenStreetMap link from the map FAB area.
 - [x] **POI open-hours badge**: when Overpass tags include `opening_hours`, show a compact open/closed hint on the POI row.
+- [x] **Battery/Data — POI-only refresh button**: `refreshNearbyOnly()` re-fetches Overpass POIs for the current coordinates without re-running reverse-geocode or GeoHack; wired to the Refresh icon in the Nearby card and the error-card Retry.
+- [x] **Empty State Illustration**: `EmptyStateCard` now renders a soft circular primary-tinted background behind a 36 dp icon, a bold `title` heading, a supporting `message` body, and an optional `TextButton` CTA. The Saved tab empty state gains a "Search a place" button that navigates back to tab 0.
+- [x] **Safe POI category resolution**: `PoiCategory.fromLabel()` resolves a category string and falls back to `ALL` instead of throwing `IllegalArgumentException` on unknown labels — used in `getNearbyPois()` to prevent crashes when a persisted DataStore value is not a valid enum constant.
+- [x] **Leisure category**: added `LEISURE` to `PoiCategory` with OSM leisure keywords (park, playground, cinema, theatre, nightclub, gym, swimming_pool, stadium, zoo, etc.); "Leisure" chip shown in the nearby category row.
+- [x] **OSM source URL on POIs**: `OverpassElement.type` parsed; each `NearbyPoi` carries `osmUrl` (`https://www.openstreetmap.org/node|way|relation/<id>`); included in the POI share text when present.
+- [x] **POI distance formatting**: `formatDistance` handles sub-metre / sub-foot values with `< 1 m` / `< 1 ft` thresholds and switches to km/mi above 999.5 m / 5279.5 ft.
 
 ## Suggested next improvements
-- [ ] **Accessibility (TalkBack)**: Improve tab accessibility (contentDescription on tab icons if any, or ensuring state is announced) and ensure all icons have meaningful contentDescriptions.
-- [ ] **Battery/Data usage**: Implement a manual \"Refresh\" button for POIs that doesn't trigger a full reverse-geocode lookup, only re-fetches Overpass POIs for the current coordinates.
-- [ ] **Empty State Illustration**: Add simple iconography/vector graphics for the empty state on the Saved/Location tabs to make it feel less bare.
-- [ ] **POI distance formatting**: Ensure the distance formatter handles very small (< 1m) distances without breaking the UI.
+- [ ] **Accessibility (TalkBack)**: Audit all icons for missing or duplicated `contentDescription`; ensure tab-pager state changes are announced by TalkBack; add `semantics(mergeDescendants=true)` to the POI action-row `Row` in `PoiRow`.
+- [ ] **OSM source link in POI row**: add a small clickable "OSM" text link next to the coordinates in the `PoiRow` subtitle so users can jump directly to the OSM source without sharing.
+- [ ] **Overpass rate-limit back-off**: track consecutive 429 responses and delay retry attempts with exponential back-off (currently retries immediately).
+- [ ] **Place search debounce**: debounce the Nominatim place-name search by 300 ms so rapid typing doesn't fire multiple requests.
+- [ ] **Nearby sort by rating/relevance**: use OSM tag counts (`review:rating` / `popularity`) as an alternative sort mode alongside distance and name.
+- [ ] **Bookmark categories**: allow users to assign a category to a bookmark and filter the Saved list by category.
+- [ ] **Map dark-mode polish**: when `MapStyle.DARK` is active, use dark tile layer (CartoDB dark_matter) instead of inverting the Standard tiles for crisper text rendering.

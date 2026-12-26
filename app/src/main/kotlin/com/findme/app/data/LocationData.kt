@@ -59,6 +59,7 @@ data class OverpassCenter(
 @Serializable
 data class OverpassElement(
     val id: Long,
+    val type: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
     val center: OverpassCenter? = null,
@@ -72,7 +73,9 @@ data class NearbyPoi(
     val latitude: Double,
     val longitude: Double,
     val distanceMeters: Double = 0.0,
-    val openingHours: String? = null
+    val openingHours: String? = null,
+    /** Direct link to the OpenStreetMap source page for this POI (node/way/relation). */
+    val osmUrl: String? = null
 )
 
 /** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
