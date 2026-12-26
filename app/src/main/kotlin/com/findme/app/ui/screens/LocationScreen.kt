@@ -667,7 +667,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                             "grocery" to "Grocery",
                             "hospital" to "Hospital",
                             "parking" to "Parking",
-                            "atm" to "ATM"
+                            "atm" to "ATM",
+                            "leisure" to "Leisure"
                         )
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -765,9 +766,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                                 if (nearbyPois.isEmpty() && !isNearbyLoading) {
                                     EmptyStateCard(
-                                        message = "No nearby POIs found for this radius and category.",
+                                        title = "No nearby places found",
+                                        message = "Try widening the radius or switching the category filter.",
                                         icon = Icons.Filled.Place,
-                                        contentDescription = "No nearby places"
+                                        contentDescription = "No nearby places found"
                                     )
                                 } else {
                                     val originLat = location?.latitude ?: 0.0
@@ -818,6 +820,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     appendLine(poi.category)
                                                     appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
                                                     appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
+                                                    poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
+                                                    poi.openingHours?.let { appendLine("Opening hours: $it") }
                                                 }
                                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                                     type = "text/plain"
@@ -998,9 +1002,12 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     if (bookmarks.isEmpty()) {
                         EmptyStateCard(
-                            message = "No bookmarks saved yet.\nTap the bookmark icon on a place to save it here.",
+                            title = "No saved places yet",
+                            message = "Bookmark a place from the Location tab by tapping the bookmark icon. Saved places will appear here.",
                             icon = Icons.Filled.BookmarkBorder,
-                            contentDescription = "No saved bookmarks"
+                            contentDescription = "No saved places",
+                            actionLabel = "Search a place",
+                            onAction = { selectedTab = 0 }
                         )
                     } else {
                         val visibleBookmarks = filterBookmarks(bookmarks, bookmarkQuery)
@@ -1082,13 +1089,17 @@ fun LocationScreen(isDarkMode: Boolean) {
 }
 
 /**
- * Shared empty-state card with a large outline-tinted icon and supporting message.
+ * Visually-rich empty-state card: soft circular icon background, bold title,
+ * supporting message, and an optional call-to-action button.
  */
 @Composable
 private fun EmptyStateCard(
+    title: String,
     message: String,
     icon: ImageVector,
     contentDescription: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -1102,11 +1113,26 @@ private fun EmptyStateCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.outline
+            // Soft circular background behind the icon
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), CircleShape)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = message,
@@ -1114,6 +1140,11 @@ private fun EmptyStateCard(
                 color = MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center
             )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) {
+                    Text(actionLabel)
+                }
+            }
         }
     }
 }

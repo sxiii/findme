@@ -318,4 +318,28 @@ class LocationDataTest {
         )
         assertEquals("Mo-Fr 09:00-17:00", poi.openingHours)
     }
+
+    @Test
+    fun nearbyPoi_osmUrl_defaultsToNull() {
+        val poi = NearbyPoi(
+            name = "Cafe",
+            category = "cafe",
+            latitude = 40.7128,
+            longitude = -74.0060
+        )
+        assertNull(poi.osmUrl)
+    }
+
+    @Test
+    fun nearbyPoi_osmUrl_isPreserved() {
+        val url = "https://www.openstreetmap.org/node/12345"
+        val poi = NearbyPoi(
+            name = "Cafe",
+            category = "cafe",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            osmUrl = url
+        )
+        assertEquals(url, poi.osmUrl)
+    }
 }
