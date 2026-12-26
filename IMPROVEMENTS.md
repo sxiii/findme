@@ -60,12 +60,16 @@
 - [x] **Leisure category**: added `LEISURE` to `PoiCategory` with OSM leisure keywords (park, playground, cinema, theatre, nightclub, gym, swimming_pool, stadium, zoo, etc.); "Leisure" chip shown in the nearby category row.
 - [x] **OSM source URL on POIs**: `OverpassElement.type` parsed; each `NearbyPoi` carries `osmUrl` (`https://www.openstreetmap.org/node|way|relation/<id>`); included in the POI share text when present.
 - [x] **POI distance formatting**: `formatDistance` handles sub-metre / sub-foot values with `< 1 m` / `< 1 ft` thresholds and switches to km/mi above 999.5 m / 5279.5 ft.
+- [x] **OSM source link in POI row**: clickable "OSM source" text link under each POI subtitle when `osmUrl` is present; opens the OpenStreetMap node/way/relation page in the browser.
+- [x] **Nearby sort by rating/relevance**: OSM `review:rating` / `review:count` parsed in `LocationRepository`; "By rating" sort chip added (`sortNearbyPois` "rating" mode: highest rating first, unreviewed last, ties broken by review count then distance). Rating badge ("★ 4.5 (12)") shown on the POI title row and included in POI share text.
+- [x] **Bookmark category filter**: Saved tab now shows a category chip row (All + distinct categories present in bookmarks); category filter combines with the text filter via `filterBookmarks(..., category=...)`; a stale category selection auto-resets to "all" when its bookmarks are deleted.
+- [x] **Empty-state vs error dedupe**: the "No nearby places found" empty state is suppressed while a nearby POI error card is active, so users no longer see a contradictory error card plus empty state.
 
 ## Suggested next improvements
 - [ ] **Accessibility (TalkBack)**: Audit all icons for missing or duplicated `contentDescription`; ensure tab-pager state changes are announced by TalkBack; add `semantics(mergeDescendants=true)` to the POI action-row `Row` in `PoiRow`.
-- [ ] **OSM source link in POI row**: add a small clickable "OSM" text link next to the coordinates in the `PoiRow` subtitle so users can jump directly to the OSM source without sharing.
 - [ ] **Overpass rate-limit back-off**: track consecutive 429 responses and delay retry attempts with exponential back-off (currently retries immediately).
-- [ ] **Place search debounce**: debounce the Nominatim place-name search by 300 ms so rapid typing doesn't fire multiple requests.
-- [ ] **Nearby sort by rating/relevance**: use OSM tag counts (`review:rating` / `popularity`) as an alternative sort mode alongside distance and name.
-- [ ] **Bookmark categories**: allow users to assign a category to a bookmark and filter the Saved list by category.
+- [ ] **Place search debounce**: debounce the Nominatim place-name search by 300 ms so rapid typing doesn't fire multiple requests (or make place search live-as-you-type with debouncing).
 - [ ] **Map dark-mode polish**: when `MapStyle.DARK` is active, use dark tile layer (CartoDB dark_matter) instead of inverting the Standard tiles for crisper text rendering.
+- [ ] **GPS stale-fallback improvement**: `requestLocationUpdate` falls back to NYC as soon as `lastLocation` is null; request a fresh location (e.g. `requestLocationUpdates` with a timeout) before giving up on the device's real position.
+- [ ] **Persist nearby preferences**: radius, category, and sort-mode selections currently reset to defaults on launch; persist them in `LocationStore` like map style and distance unit.
+- [ ] **Leaflet POI popups with rating**: the in-app map markers show name/category/coordinates; add the OSM rating and source link to the popup HTML.

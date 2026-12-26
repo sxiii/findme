@@ -205,6 +205,14 @@ class LocationRepository {
                 val lon = elem.lon ?: elem.center?.lon ?: return@mapNotNull null
                 val dist = haversineMeters(latitude, longitude, lat, lon)
                 val osmType = elem.type ?: (if (elem.lat != null) "node" else "way")
+                // OSM review:rating is a free-form 0..5 string ("4.5", "4.5/5", …);
+                // keep only clean finite values so bad data never reaches the UI.
+                val rating = elem.tags["review:rating"]
+                    ?.substringBefore('/')
+                    ?.trim()
+                    ?.toDoubleOrNull()
+                    ?.takeIf { it.isFinite() && it in 0.0..5.0 }
+                val reviewCount = elem.tags["review:count"]?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
                 NearbyPoi(
                     name = name,
                     category = categoryTag.replaceFirstChar { it.uppercase() },
@@ -212,7 +220,9 @@ class LocationRepository {
                     longitude = lon,
                     distanceMeters = dist,
                     openingHours = elem.tags["opening_hours"]?.takeIf { it.isNotBlank() },
-                    osmUrl = "https://www.openstreetmap.org/$osmType/${elem.id}"
+                    osmUrl = "https://www.openstreetmap.org/$osmType/${elem.id}",
+                    rating = rating,
+                    reviewCount = reviewCount
                 )
             }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
                 .sortedBy { it.distanceMeters }

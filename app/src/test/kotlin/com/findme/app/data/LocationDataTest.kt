@@ -16,6 +16,8 @@ import com.findme.app.data.formatDistance
 import com.findme.app.data.haversineMeters
 import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.NearbyPoiSnapshot
+import com.findme.app.data.filterBookmarks
+import com.findme.app.data.formatPoiRating
 
 class LocationDataTest {
 
@@ -341,5 +343,92 @@ class LocationDataTest {
             osmUrl = url
         )
         assertEquals(url, poi.osmUrl)
+    }
+
+    @Test
+    fun nearbyPoi_ratingDefaultsToNull() {
+        val poi = NearbyPoi(
+            name = "Cafe",
+            category = "cafe",
+            latitude = 40.7128,
+            longitude = -74.0060
+        )
+        assertNull(poi.rating)
+        assertNull(poi.reviewCount)
+    }
+
+    @Test
+    fun formatPoiRating_withAndWithoutCount() {
+        val withCount = NearbyPoi("A", "cafe", 0.0, 0.0, 1.0, rating = 4.5, reviewCount = 12)
+        assertEquals("★ 4.5 (12)", formatPoiRating(withCount))
+        val noCount = NearbyPoi("B", "cafe", 0.0, 0.0, 1.0, rating = 3.2)
+        assertEquals("★ 3.2", formatPoiRating(noCount))
+        val noRating = NearbyPoi("C", "cafe", 0.0, 0.0, 1.0)
+        assertNull(formatPoiRating(noRating))
+    }
+
+    @Test
+    fun sortNearbyPois_byRating_ordersHighFirstUnreviewedLast() {
+        val pois = listOf(
+            NearbyPoi("Unreviewed", "cafe", 0.0, 0.0, 10.0),
+            NearbyPoi("Low", "cafe", 0.0, 0.0, 20.0, rating = 2.5),
+            NearbyPoi("High", "cafe", 0.0, 0.0, 30.0, rating = 4.5),
+            NearbyPoi("Mid", "cafe", 0.0, 0.0, 40.0, rating = 3.5)
+        )
+        val sorted = sortNearbyPois(pois, "rating")
+        assertEquals(listOf("High", "Mid", "Low", "Unreviewed"), sorted.map { it.name })
+    }
+
+    @Test
+    fun sortNearbyPois_byRating_tieBreakedByReviewCountThenDistance() {
+        val pois = listOf(
+            NearbyPoi("FarMany", "cafe", 0.0, 0.0, 500.0, rating = 4.0, reviewCount = 5),
+            NearbyPoi("NearFew", "cafe", 0.0, 0.0, 10.0, rating = 4.0, reviewCount = 1),
+            NearbyPoi("NearFewFar", "cafe", 0.0, 0.0, 60.0, rating = 4.0, reviewCount = 1)
+        )
+        val sorted = sortNearbyPois(pois, "rating")
+        assertEquals(listOf("FarMany", "NearFew", "NearFewFar"), sorted.map { it.name })
+    }
+
+    @Test
+    fun filterBookmarks_byCategory_caseInsensitive() {
+        val bookmarks = listOf(
+            BookmarkedPlace(latitude = 40.0, longitude = -74.0, name = "Cafe A", category = "Cafe"),
+            BookmarkedPlace(latitude = 40.1, longitude = -74.1, name = "Grocery B", category = "Grocery"),
+            BookmarkedPlace(latitude = 40.2, longitude = -74.2, name = "NoCat", category = null)
+        )
+        val filtered = filterBookmarks(bookmarks, "", category = "cafe")
+        assertEquals(listOf("Cafe A"), filtered.map { it.name })
+    }
+
+    @Test
+    fun filterBookmarks_byCategory_excludesUncategorized() {
+        val bookmarks = listOf(
+            BookmarkedPlace(latitude = 40.0, longitude = -74.0, name = "Cafe A", category = "Cafe"),
+            BookmarkedPlace(latitude = 40.2, longitude = -74.2, name = "NoCat", category = null)
+        )
+        val filtered = filterBookmarks(bookmarks, "", category = "cafe")
+        assertEquals(listOf("Cafe A"), filtered.map { it.name })
+    }
+
+    @Test
+    fun filterBookmarks_categoryCombinedWithQuery() {
+        val bookmarks = listOf(
+            BookmarkedPlace(latitude = 40.0, longitude = -74.0, name = "Cafe One", category = "Cafe"),
+            BookmarkedPlace(latitude = 40.1, longitude = -74.1, name = "Cafe Two", category = "Cafe"),
+            BookmarkedPlace(latitude = 40.2, longitude = -74.2, name = "Downtown Cafe", category = "Cafe")
+        )
+        val filtered = filterBookmarks(bookmarks, "two", category = "cafe")
+        assertEquals(listOf("Cafe Two"), filtered.map { it.name })
+    }
+
+    @Test
+    fun filterBookmarks_noCategory_preservesNewestFirstOrder() {
+        val bookmarks = listOf(
+            BookmarkedPlace(latitude = 1.0, longitude = 1.0, name = "Old", category = null, savedAt = 100L),
+            BookmarkedPlace(latitude = 2.0, longitude = 2.0, name = "New", category = null, savedAt = 200L)
+        )
+        val filtered = filterBookmarks(bookmarks, "old", category = null)
+        assertEquals(listOf("Old"), filtered.map { it.name })
     }
 }
