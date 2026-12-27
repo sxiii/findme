@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
@@ -20,6 +21,9 @@ object LocationStore {
     private val MAP_STYLE_KEY = stringPreferencesKey("map_style")
     private val DISTANCE_UNIT_KEY = stringPreferencesKey("distance_unit")
     private val NEARBY_SNAPSHOT_KEY = stringPreferencesKey("nearby_snapshot")
+    private val NEARBY_RADIUS_KEY = intPreferencesKey("nearby_radius")
+    private val NEARBY_CATEGORY_KEY = stringPreferencesKey("nearby_category")
+    private val NEARBY_SORT_KEY = stringPreferencesKey("nearby_sort")
     private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile private var store: DataStore<Preferences>? = null
@@ -52,9 +56,7 @@ object LocationStore {
 
     /** Saves the user's selected map style so it persists across app restarts. */
     suspend fun saveMapStyle(style: String) {
-        dataStore.edit { preferences ->
-            preferences[MAP_STYLE_KEY] = style
-        }
+        dataStore.edit { preferences -> preferences[MAP_STYLE_KEY] = style }
     }
 
     /** Loads the persisted map style, defaulting to STANDARD when none has been saved. */
@@ -65,9 +67,7 @@ object LocationStore {
 
     /** Saves the user's selected distance unit (METRIC / IMPERIAL) across restarts. */
     suspend fun saveDistanceUnit(unit: String) {
-        dataStore.edit { preferences ->
-            preferences[DISTANCE_UNIT_KEY] = unit
-        }
+        dataStore.edit { preferences -> preferences[DISTANCE_UNIT_KEY] = unit }
     }
 
     /** Loads the persisted distance unit, defaulting to METRIC when none has been saved. */
@@ -80,9 +80,7 @@ object LocationStore {
     suspend fun saveNearbySnapshot(snapshot: NearbyPoiSnapshot) {
         runCatching {
             val encoded = json.encodeToString(NearbyPoiSnapshot.serializer(), snapshot)
-            dataStore.edit { preferences ->
-                preferences[NEARBY_SNAPSHOT_KEY] = encoded
-            }
+            dataStore.edit { preferences -> preferences[NEARBY_SNAPSHOT_KEY] = encoded }
         }
     }
 
@@ -93,5 +91,38 @@ object LocationStore {
         return runCatching {
             json.decodeFromString(NearbyPoiSnapshot.serializer(), raw)
         }.getOrNull()
+    }
+
+    /** Saves the nearby radius preference so it persists across restarts. */
+    suspend fun saveNearbyRadius(radius: Int) {
+        dataStore.edit { preferences -> preferences[NEARBY_RADIUS_KEY] = radius }
+    }
+
+    /** Loads the persisted nearby radius, defaulting to 500 when none has been saved. */
+    suspend fun loadNearbyRadius(): Int {
+        val prefs = dataStore.data.first()
+        return prefs[NEARBY_RADIUS_KEY] ?: 500
+    }
+
+    /** Saves the nearby category preference so it persists across restarts. */
+    suspend fun saveNearbyCategory(category: String) {
+        dataStore.edit { preferences -> preferences[NEARBY_CATEGORY_KEY] = category }
+    }
+
+    /** Loads the persisted nearby category, defaulting to "all" when none has been saved. */
+    suspend fun loadNearbyCategory(): String {
+        val prefs = dataStore.data.first()
+        return prefs[NEARBY_CATEGORY_KEY] ?: "all"
+    }
+
+    /** Saves the nearby sort preference so it persists across restarts. */
+    suspend fun saveNearbySort(sort: String) {
+        dataStore.edit { preferences -> preferences[NEARBY_SORT_KEY] = sort }
+    }
+
+    /** Loads the persisted nearby sort, defaulting to "distance" when none has been saved. */
+    suspend fun loadNearbySort(): String {
+        val prefs = dataStore.data.first()
+        return prefs[NEARBY_SORT_KEY] ?: "distance"
     }
 }

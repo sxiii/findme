@@ -355,6 +355,28 @@ class LocationDataTest {
         )
         assertNull(poi.rating)
         assertNull(poi.reviewCount)
+        assertNull(poi.phone)
+        assertNull(poi.website)
+        assertNull(poi.wheelchair)
+        assertNull(poi.cuisine)
+    }
+
+    @Test
+    fun nearbyPoi_extendedFields_preserved() {
+        val poi = NearbyPoi(
+            name = "Test Restaurant",
+            category = "restaurant",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            phone = "+1-555-123-4567",
+            website = "https://example.com",
+            wheelchair = "yes",
+            cuisine = "italian;pizza"
+        )
+        assertEquals("+1-555-123-4567", poi.phone)
+        assertEquals("https://example.com", poi.website)
+        assertEquals("yes", poi.wheelchair)
+        assertEquals("italian;pizza", poi.cuisine)
     }
 
     @Test

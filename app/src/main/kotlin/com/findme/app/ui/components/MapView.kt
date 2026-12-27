@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
+import java.util.Locale
 
 enum class MapStyle(val label: String) {
     AUTO("Auto"),
@@ -236,12 +237,10 @@ private fun generateMapHtml(
     focusCoordinates: LocationCoordinates? = null
 ): String {
     val bgColor = "#121212"
-    // Auto follows system theme; Standard is always light; Dark is always inverted.
-    val darkTiles = when (style) {
-        MapStyle.DARK -> true
-        MapStyle.AUTO -> isDarkMode
-        MapStyle.STANDARD, MapStyle.TOPO -> false
-    }
+    // CartoDB dark_all tiles are rendered natively dark — no CSS filter applied.
+    // CSS invert+filter is only used when darkening the standard OSM tiles (AUTO
+    // in dark system theme). Standard and Topo stay light.
+    val darkTiles = style == MapStyle.AUTO && isDarkMode
     val tileFilter = if (darkTiles) {
         "filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);"
     } else {
@@ -249,10 +248,13 @@ private fun generateMapHtml(
     }
     val tileUrl = when (style) {
         MapStyle.TOPO -> "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+        MapStyle.DARK -> "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
         else -> "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
     }
     val attribution = if (style == MapStyle.TOPO) {
         "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap"
+    } else if (style == MapStyle.DARK) {
+        "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/attributions\">CARTO</a>"
     } else {
         "&copy; OpenStreetMap contributors"
     }
@@ -369,7 +371,15 @@ private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
             .replace("\n", " ")
         val lat = poi.latitude
         val lon = poi.longitude
-        "L.marker([$lat, $lon], { title: '$escapedName' }).addTo(map).bindPopup('<strong>$escapedName</strong><br/>$escapedCategory<br/>$lat, $lon');"
+        val ratingHtml = poi.rating?.let { r ->
+            val count = poi.reviewCount ?: 0
+            "<br/>${"★ " + String.format(Locale.US, "%.1f", r)}${(if (count > 0) " ($count)" else "")}"
+        } ?: ""
+        val osmHtml = poi.osmUrl?.let { url ->
+            val safeUrl = url.replace("\"", "&quot;")
+            "<br/><a href=\"$safeUrl\" target=\"_blank\" style=\"color:#72e0c1; text-decoration:none;\">OSM source</a>"
+        } ?: ""
+        "L.marker([$lat, $lon], { title: '$escapedName' }).addTo(map).bindPopup('<strong>$escapedName</strong><br/>$escapedCategory$ratingHtml<br/>$lat, $lon$osmHtml');"
     }
 }
 

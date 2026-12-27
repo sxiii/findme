@@ -80,6 +80,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
 
 private val MIN_TOUCH_TARGET = 48.dp
 
@@ -133,7 +134,9 @@ fun LocationScreen(isDarkMode: Boolean) {
      * Runs in the caller's coroutine context (should be inside `searchJob`).
      */
     suspend fun performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) {
-        // Reset states
+        // Reset states — placeInfo must be cleared so a failed reverse-geocode
+        // does not leave a stale place name visible to the user.
+        placeInfo = null
         isPlaceLoading = true
         isNearbyLoading = true
         focusCoordinates = null
@@ -240,23 +243,22 @@ fun LocationScreen(isDarkMode: Boolean) {
         searchJob?.cancel()
         searchJob = scope.launch {
             if (useGPS) {
-                // Request GPS and then search with those coordinates
-                requestLocationUpdate(context, scope) { glat, glon, usedFallback ->
-                    if (usedFallback) {
-                        Toast.makeText(
-                            context,
-                            "GPS unavailable — showing New York City as a demo location.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    scope.launch {
-                        location = LocationCoordinates(glat, glon)
-                        latInput = String.format(Locale.US, "%.6f", glat)
-                        lonInput = String.format(Locale.US, "%.6f", glon)
-                        LocationStore.saveLastLocation(glat, glon)
-                        performSearchForCoordinates(glat, glon, forceReload)
-                    }
+                // Await the GPS fix INSIDE this job so cancelling searchJob also
+                // cancels the pending acquisition; a late fix cannot overwrite a
+                // newer manual search (regression fixed 2026-12-27).
+                val (glat, glon, usedFallback) = awaitLocationUpdate(context)
+                if (usedFallback) {
+                    Toast.makeText(
+                        context,
+                        "GPS unavailable — showing New York City as a demo location.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
+                location = LocationCoordinates(glat, glon)
+                latInput = String.format(Locale.US, "%.6f", glat)
+                lonInput = String.format(Locale.US, "%.6f", glon)
+                LocationStore.saveLastLocation(glat, glon)
+                performSearchForCoordinates(glat, glon, forceReload)
             } else {
                 val targetLat = lat ?: location?.latitude
                 val targetLon = lon ?: location?.longitude
@@ -320,8 +322,31 @@ fun LocationScreen(isDarkMode: Boolean) {
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        // Restore last searched coordinate from persistent storage
         LocationStore.init(context)
+        BookmarkStore.init(context)
+        SearchHistoryStore.init(context)
+
+        // Restore persisted preferences and cached snapshot BEFORE the initial
+        // search so the very first Overpass fetch uses the user's saved radius,
+        // category, sort mode, distance unit, and map style.
+        val savedStyle = LocationStore.loadMapStyle()
+        mapStyle = when (savedStyle) {
+            "Standard" -> MapStyle.AUTO
+            else -> MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
+        }
+        val savedUnit = LocationStore.loadDistanceUnit()
+        distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
+        nearbyRadius = LocationStore.loadNearbyRadius()
+        nearbyCategory = LocationStore.loadNearbyCategory()
+        nearbySort = LocationStore.loadNearbySort()
+        LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
+        prefsRestored = true
+
+        // Initial load of bookmarks and search history
+        bookmarks = BookmarkStore.loadBookmarks()
+        recentSearches = SearchHistoryStore.loadSearchHistory()
+
+        // Restore last searched coordinate from persistent storage
         val saved = LocationStore.loadLastLocation()
         if (saved != null && placeInfo == null) {
             val lat = saved.first
@@ -329,24 +354,6 @@ fun LocationScreen(isDarkMode: Boolean) {
             latInput = String.format(Locale.US, "%.6f", lat)
             lonInput = String.format(Locale.US, "%.6f", lon)
             performSearch(lat = lat, lon = lon)
-        }
-        BookmarkStore.init(context)
-        SearchHistoryStore.init(context)
-        // initial load
-        bookmarks = BookmarkStore.loadBookmarks()
-        recentSearches = SearchHistoryStore.loadSearchHistory()
-        // Restore persisted map style and distance unit before enabling preference writes.
-        // Legacy "Standard" followed system dark tiles; migrate those installs to Auto.
-        scope.launch {
-            val savedStyle = LocationStore.loadMapStyle()
-            mapStyle = when (savedStyle) {
-                "Standard" -> MapStyle.AUTO
-                else -> MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
-            }
-            val savedUnit = LocationStore.loadDistanceUnit()
-            distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
-            LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
-            prefsRestored = true
         }
     }
 
@@ -363,6 +370,16 @@ fun LocationScreen(isDarkMode: Boolean) {
         if (!prefsRestored) return@LaunchedEffect
         scope.launch {
             LocationStore.saveDistanceUnit(distanceUnit.name)
+        }
+    }
+
+    // Persist nearby preferences across restarts (after restore only)
+    LaunchedEffect(nearbyRadius, nearbyCategory, nearbySort, prefsRestored) {
+        if (!prefsRestored) return@LaunchedEffect
+        scope.launch {
+            LocationStore.saveNearbyRadius(nearbyRadius)
+            LocationStore.saveNearbyCategory(nearbyCategory)
+            LocationStore.saveNearbySort(nearbySort)
         }
     }
 
@@ -825,6 +842,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
                                                     formatPoiRating(poi)?.let { appendLine("Rating: $it") }
                                                     poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
+                                                    poi.website?.let { appendLine("Website: $it") }
+                                                    poi.phone?.let { appendLine("Phone: $it") }
                                                     poi.openingHours?.let { appendLine("Opening hours: $it") }
                                                 }
                                                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1235,36 +1254,43 @@ private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
     }
 }
 
-private fun requestLocationUpdate(
-    context: Context,
-    scope: CoroutineScope,
-    onLocation: (Double, Double, Boolean) -> Unit
-) {
-    scope.launch {
-        try {
-            val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
-            if (ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.ACCESS_FINE_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                fusedLocationClient.lastLocation.addOnSuccessListener { location ->
-                    if (location != null) {
-                        onLocation(location.latitude, location.longitude, false)
-                    } else {
-                        // No last location known — fall back to a default so the
-                        // screen never stays stuck in a loading state.
-                        onLocation(40.7128, -74.0060, true) // Fallback to NYC for demo
+/**
+ * Awaits a location fix via FusedLocationProvider, staying INSIDE the caller's
+ * coroutine so cancelling `searchJob` also cancels a pending GPS acquisition —
+ * a late fix can no longer overwrite a newer manual search. Falls back to NYC
+ * (with [usedFallback] = true) when no fix is available, so loading never hangs.
+ */
+private suspend fun awaitLocationUpdate(
+    context: Context
+): Triple<Double, Double, Boolean> = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+    try {
+        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+        if (ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+                if (location != null) {
+                    if (continuation.isActive) {
+                        continuation.resume(Triple(location.latitude, location.longitude, false))
                     }
-                }.addOnFailureListener {
-                    onLocation(40.7128, -74.0060, true) // Fallback
+                } else if (continuation.isActive) {
+                    // No last location known — fall back to a default so the
+                    // screen never stays stuck in a loading state.
+                    continuation.resume(Triple(40.7128, -74.0060, true))
                 }
-            } else {
-                onLocation(40.7128, -74.0060, true) // Permission not granted: fallback
+            }.addOnFailureListener {
+                if (continuation.isActive) continuation.resume(Triple(40.7128, -74.0060, true))
+            }.addOnCanceledListener {
+                // Google-play-services task cancelled; fall back so we still finish.
+                if (continuation.isActive) continuation.resume(Triple(40.7128, -74.0060, true))
             }
-        } catch (e: Exception) {
-            onLocation(40.7128, -74.0060, true) // Fallback
+        } else if (continuation.isActive) {
+            continuation.resume(Triple(40.7128, -74.0060, true)) // Permission not granted: fallback
         }
+    } catch (e: Exception) {
+        if (continuation.isActive) continuation.resume(Triple(40.7128, -74.0060, true)) // Fallback
     }
 }
 
@@ -1532,6 +1558,20 @@ private fun PoiRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
+            // Extended POI details pulled from OSM tags (phone, website, wheelchair, cuisine).
+            val extraDetails = buildString {
+                poi.phone?.let { append("Phone: $it • ") }
+                poi.wheelchair?.let { append("Wheelchair: $it • ") }
+                poi.cuisine?.let { append("Cuisine: $it • ") }
+                poi.website?.let { append("Website: $it") }
+            }.trimEnd(' ', '•')
+            if (extraDetails.isNotEmpty()) {
+                Text(
+                    text = extraDetails,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             // Clickable OSM source link (only when the POI came from an OSM node/way/relation).
             if (poi.osmUrl != null && onOpenOsmSource != null) {
                 TextButton(
