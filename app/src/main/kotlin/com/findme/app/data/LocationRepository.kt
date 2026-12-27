@@ -75,7 +75,7 @@ class LocationRepository {
                     .addHeader("User-Agent", "FindMe/1.0")
                     .build()
 
-                val body = executeCancellable(request) { response ->
+                val body = executeCancellable(request) { response: Response ->
                     if (!response.isSuccessful) {
                         throw HttpStatusException(response.code)
                     }
@@ -176,7 +176,7 @@ class LocationRepository {
                     .addHeader("User-Agent", "FindMe/1.0")
                     .build()
                 try {
-                    responseBody = executeCancellable(request) { response ->
+                    responseBody = executeCancellable(request) { response: Response ->
                         if (!response.isSuccessful) throw HttpStatusException(response.code)
                         response.body?.string()
                             ?: throw Exception("Overpass returned an empty response. Try again.")
@@ -295,7 +295,7 @@ class LocationRepository {
      * back-off: 1 s, 2 s, 4 s, … (capped at 16 s). Each retry delay is
      * cancellable if the parent coroutine is abandoned.
      */
-    private suspend fun <R> executeCancellable(request: Request, block: (Response) -> R, maxRetries: Int = 2): R {
+    private suspend fun <R> executeCancellable(request: Request, maxRetries: Int = 2, block: (Response) -> R): R {
         var attempt = 0
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -386,7 +386,7 @@ class LocationRepository {
                 .addHeader("User-Agent", "FindMe/1.0")
                 .build()
 
-            val body = executeCancellable(request) { response ->
+            val body = executeCancellable(request) { response: Response ->
                 if (!response.isSuccessful) {
                     throw HttpStatusException(response.code)
                 }
