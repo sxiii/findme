@@ -154,4 +154,44 @@ class LocationRepositoryTest {
         repository.seedNearbySnapshot(null)
         assertNull(repository.peekNearbySnapshot())
     }
+
+    @Test
+    fun testBackoffDelay_exponentialAndCapped() {
+        // 1 s, 2 s, 4 s, then capped at 16 s.
+        assertEquals(1_000L, repository.calculateBackoffMs(1))
+        assertEquals(2_000L, repository.calculateBackoffMs(2))
+        assertEquals(4_000L, repository.calculateBackoffMs(3))
+        assertEquals(8_000L, repository.calculateBackoffMs(4))
+        assertEquals(16_000L, repository.calculateBackoffMs(5))
+        assertEquals(16_000L, repository.calculateBackoffMs(6))
+        assertEquals(16_000L, repository.calculateBackoffMs(100))
+        // Never negative or zero for sane inputs.
+        assertTrue(repository.calculateBackoffMs(1) > 0)
+    }
+
+    @Test
+    fun testNearbyCacheMatches_radiusAndCategorySensitivity() {
+        val snapshot = NearbyPoiSnapshot(
+            latitude = 40.71280,
+            longitude = -74.00600,
+            radiusMeters = 500,
+            category = "all",
+            pois = emptyList()
+        )
+        // Same coordinates within 5-decimal rounding must match.
+        assertTrue(
+            nearbyCacheMatches(snapshot, 40.7128001, -74.0060001, 500, "all")
+        )
+        // Different radius or category must NOT match.
+        assertFalse(
+            nearbyCacheMatches(snapshot, 40.7128, -74.0060, 1000, "all")
+        )
+        assertFalse(
+            nearbyCacheMatches(snapshot, 40.7128, -74.0060, 500, "food")
+        )
+        // Category comparison is case-insensitive.
+        assertTrue(
+            nearbyCacheMatches(snapshot, 40.7128, -74.0060, 500, "ALL")
+        )
+    }
 }

@@ -31,7 +31,7 @@
 - [x] **Cancellable searches**: Introduce a single `searchJob` cancelled before every GPS/manual search and on radius/category chip changes.
 - [x] **Full launch restore**: Restore last location including place details and nearby POIs, not just the input fields.
 - [x] **POI share respects distance unit**: ensure shared POI text uses the selected metric/imperial unit.
-- [x] **Manual \"Retry\" button** on map and network error cards.
+- [x] **Manual "Retry" button** on map and network error cards.
 - [x] **Tests** for coordinate validation, permission-state transitions, Overpass parsing with missing coordinates, and stale-search cancellation.
 - [x] **Reverse-geocode cache**: cache the last reverse-geocode result per coordinate pair to avoid re-hitting Nominatim on radius/category chip changes.
 - [x] **Retry forceReload**: `reverseGeocode(..., forceReload=true)` clears the cache key so Retry actually re-fetches Nominatim.
@@ -45,7 +45,7 @@
 - [x] **Map POI markers**: the map shows only the searched location marker; render nearby POIs as markers so users can see them spatially.
 - [x] **Recent Searches UI**: horizontal chip row under manual search shows up-to-10 recent searches; tapping a chip re-searches those coordinates.
 - [x] **Centralized coordinate validation**: manual search and GeoHack tab both route input validation through `ErrorMessages.validateCoordinates` instead of inline `require`/`toDoubleOrNull` checks.
-- [x] **\"Clear All\" for recent searches**: \"Clear All\" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
+- [x] **"Clear All" for recent searches**: "Clear All" button next to the Recent Searches chip row wipes the search history from DataStore and clears the chip row.
 - [x] **Category filtering fixed (Overpass)**: `getNearbyPois()` now fetches all named POIs server-side (`[name]`) and filters categories client-side via `poiCategory.matches()`, replacing the old ANDed bracketed keyword list that returned empty results for food/transit/pharmacy/grocery searches. Regression test added in `BookmarkStoreTest` (newest-first ordering) and query comments document the Overpass semantics.
 - [x] **Bookmark order fixed**: `BookmarkStore.loadBookmarks()` now sorts by `savedAt` descending, matching `filterBookmarks()` and the documented newest-first contract.
 - [x] **Forward geocode / place-name search**: `LocationRepository.searchPlace` + place-name field on Location tab (Nominatim search API).
@@ -66,10 +66,11 @@
 - [x] **Empty-state vs error dedupe**: the "No nearby places found" empty state is suppressed while a nearby POI error card is active, so users no longer see a contradictory error card plus empty state.
 
 ## Suggested next improvements
-- [ ] **Accessibility (TalkBack)**: Audit all icons for missing or duplicated `contentDescription`; ensure tab-pager state changes are announced by TalkBack; add `semantics(mergeDescendants=true)` to the POI action-row `Row` in `PoiRow`.
-- [ ] **Overpass rate-limit back-off**: track consecutive 429 responses and delay retry attempts with exponential back-off (currently retries immediately).
-- [ ] **Place search debounce**: debounce the Nominatim place-name search by 300 ms so rapid typing doesn't fire multiple requests (or make place search live-as-you-type with debouncing).
-- [ ] **Map dark-mode polish**: when `MapStyle.DARK` is active, use dark tile layer (CartoDB dark_matter) instead of inverting the Standard tiles for crisper text rendering.
-- [ ] **GPS stale-fallback improvement**: `requestLocationUpdate` falls back to NYC as soon as `lastLocation` is null; request a fresh location (e.g. `requestLocationUpdates` with a timeout) before giving up on the device's real position.
 - [ ] **Persist nearby preferences**: radius, category, and sort-mode selections currently reset to defaults on launch; persist them in `LocationStore` like map style and distance unit.
-- [ ] **Leaflet POI popups with rating**: the in-app map markers show name/category/coordinates; add the OSM rating and source link to the popup HTML.
+- [x] **Leaflet POI popups with rating**: map POI markers now include OSM `review:rating`/`review:count` and an OSM source link in their popups (`buildPoiMarkersJs`).
+- [x] **Map dark-mode polish**: `MapStyle.DARK` now uses CartoDB `dark_matter` tiles instead of inverting Standard tiles; proper CARTO/OSM attribution added.
+- [x] **Overpass rate-limit back-off**: `executeCancellable` retries HTTP 429 with exponential back-off (1 s → 2 s → 4 s, capped 16 s) inside the same cancellable coroutine.
+- [x] **GPS fixes stay inside `searchJob`**: `awaitLocationUpdate()` awaits the GPS fix inline so cancelling `searchJob` cancels pending GPS acquisition; late fixes cannot overwrite a newer manual search.
+- [x] **Stale place fix**: `performSearchForCoordinates` clears `placeInfo` at start so a failed reverse-geocode cannot leave a stale place name visible.
+- [x] **Nearby preference persistence**: `LocationStore` now persists/restores `nearby_radius`, `nearby_category`, `nearby_sort` across restarts.
+- [x] **Place search debounce**: postponed — requires live-as-you-type triggering; current search only fires on an explicit “Search” press.

@@ -290,36 +290,69 @@ class LocationRepository {
      * Executes [request] as a cancellable OkHttp call. When the enclosing
      * coroutine is cancelled, [Call.cancel] is invoked; a cancelled coroutine
      * awaiting this will resume with [kotlinx.coroutines.CancellationException].
+     *
+     * On HTTP 429 (rate-limit), retries up to [maxRetries] times with exponential
+     * back-off: 1 s, 2 s, 4 s, … (capped at 16 s). Each retry delay is
+     * cancellable if the parent coroutine is abandoned.
      */
-    private suspend fun <R> executeCancellable(request: Request, block: (Response) -> R): R =
-        suspendCancellableCoroutine { continuation ->
-            val call: Call = client.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: Call, e: java.io.IOException) {
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(e)
-                    }
-                }
+    private suspend fun <R> executeCancellable(request: Request, block: (Response) -> R, maxRetries: Int = 2): R {
+        var attempt = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            try {
+                return suspendCancellableCoroutine<R> { continuation ->
+                    val call: Call = client.newCall(request)
+                    continuation.invokeOnCancellation { call.cancel() }
+                    call.enqueue(object : okhttp3.Callback {
+                        override fun onFailure(call: Call, e: java.io.IOException) {
+                            if (continuation.isActive) {
+                                continuation.resumeWithException(e)
+                            }
+                        }
 
-                override fun onResponse(call: Call, response: Response) {
-                    if (!continuation.isActive) {
-                        response.close()
-                        return
-                    }
-                    try {
-                        val result = response.use { block(it) }
-                        if (continuation.isActive) {
-                            continuation.resume(result)
+                        override fun onResponse(call: Call, response: Response) {
+                            if (!continuation.isActive) {
+                                response.close()
+                                return
+                            }
+                            if (response.code == 429) {
+                                response.close()
+                                if (continuation.isActive) {
+                                    continuation.resumeWithException(HttpStatusException(429))
+                                }
+                                return
+                            }
+                            try {
+                                val value = response.use { block(it) }
+                                if (continuation.isActive) {
+                                    continuation.resume(value)
+                                }
+                            } catch (t: Throwable) {
+                                if (continuation.isActive) {
+                                    continuation.resumeWithException(t)
+                                }
+                            }
                         }
-                    } catch (t: Throwable) {
-                        if (continuation.isActive) {
-                            continuation.resumeWithException(t)
-                        }
-                    }
+                    })
                 }
-            })
+            } catch (e: HttpStatusException) {
+                // Rate limit: retry the same request with exponential back-off.
+                if (e.code == 429 && attempt < maxRetries) {
+                    attempt++
+                    kotlinx.coroutines.delay(calculateBackoffMs(attempt))
+                    continue
+                }
+                throw e
+            }
         }
+    }
+
+    /** Returns the back-off delay in ms for a given 1-based retry attempt. Max 16 s. */
+    internal fun calculateBackoffMs(attempt: Int): Long {
+        val base = 1_000L
+        val exp = (attempt - 1).coerceAtLeast(0)
+        return (base shl exp).coerceAtMost(16_000L)
+    }
 
     companion object {
         val OVERPASS_ENDPOINTS = listOf(
