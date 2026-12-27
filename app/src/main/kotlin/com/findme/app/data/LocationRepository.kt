@@ -222,7 +222,13 @@ class LocationRepository {
                     openingHours = elem.tags["opening_hours"]?.takeIf { it.isNotBlank() },
                     osmUrl = "https://www.openstreetmap.org/$osmType/${elem.id}",
                     rating = rating,
-                    reviewCount = reviewCount
+                    reviewCount = reviewCount,
+                    phone = elem.tags["phone"]?.takeIf { it.isNotBlank() }
+                        ?: elem.tags["contact:phone"]?.takeIf { it.isNotBlank() },
+                    website = elem.tags["website"]?.takeIf { it.isNotBlank() }
+                        ?: elem.tags["contact:website"]?.takeIf { it.isNotBlank() },
+                    wheelchair = elem.tags["wheelchair"]?.takeIf { it.isNotBlank() },
+                    cuisine = elem.tags["cuisine"]?.takeIf { it.isNotBlank() }
                 )
             }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
                 .sortedBy { it.distanceMeters }

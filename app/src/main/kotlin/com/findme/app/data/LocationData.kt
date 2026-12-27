@@ -79,7 +79,15 @@ data class NearbyPoi(
     /** OSM `review:rating` average (0..5) when the POI has reviews; null when absent. */
     val rating: Double? = null,
     /** OSM `review:count` — number of reviews behind [rating]; null when unknown. */
-    val reviewCount: Int? = null
+    val reviewCount: Int? = null,
+    /** Phone number when available; null otherwise. */
+    val phone: String? = null,
+    /** Website URL when available; null otherwise. */
+    val website: String? = null,
+    /** Wheelchair accessibility tag; null when not specified, "yes"/"no"/"limited" when set. */
+    val wheelchair: String? = null,
+    /** Cuisine type(s) for food establishments; null when not specified. */
+    val cuisine: String? = null
 )
 
 /** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */

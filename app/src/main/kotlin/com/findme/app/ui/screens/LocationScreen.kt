@@ -842,6 +842,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                     appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
                                                     formatPoiRating(poi)?.let { appendLine("Rating: $it") }
                                                     poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
+                                                    poi.website?.let { appendLine("Website: $it") }
+                                                    poi.phone?.let { appendLine("Phone: $it") }
                                                     poi.openingHours?.let { appendLine("Opening hours: $it") }
                                                 }
                                                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1556,6 +1558,20 @@ private fun PoiRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
+            // Extended POI details pulled from OSM tags (phone, website, wheelchair, cuisine).
+            val extraDetails = buildString {
+                poi.phone?.let { append("Phone: $it • ") }
+                poi.wheelchair?.let { append("Wheelchair: $it • ") }
+                poi.cuisine?.let { append("Cuisine: $it • ") }
+                poi.website?.let { append("Website: $it") }
+            }.trimEnd(' ', '•')
+            if (extraDetails.isNotEmpty()) {
+                Text(
+                    text = extraDetails,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+            }
             // Clickable OSM source link (only when the POI came from an OSM node/way/relation).
             if (poi.osmUrl != null && onOpenOsmSource != null) {
                 TextButton(
