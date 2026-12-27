@@ -322,8 +322,31 @@ fun LocationScreen(isDarkMode: Boolean) {
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        // Restore last searched coordinate from persistent storage
         LocationStore.init(context)
+        BookmarkStore.init(context)
+        SearchHistoryStore.init(context)
+
+        // Restore persisted preferences and cached snapshot BEFORE the initial
+        // search so the very first Overpass fetch uses the user's saved radius,
+        // category, sort mode, distance unit, and map style.
+        val savedStyle = LocationStore.loadMapStyle()
+        mapStyle = when (savedStyle) {
+            "Standard" -> MapStyle.AUTO
+            else -> MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
+        }
+        val savedUnit = LocationStore.loadDistanceUnit()
+        distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
+        nearbyRadius = LocationStore.loadNearbyRadius()
+        nearbyCategory = LocationStore.loadNearbyCategory()
+        nearbySort = LocationStore.loadNearbySort()
+        LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
+        prefsRestored = true
+
+        // Initial load of bookmarks and search history
+        bookmarks = BookmarkStore.loadBookmarks()
+        recentSearches = SearchHistoryStore.loadSearchHistory()
+
+        // Restore last searched coordinate from persistent storage
         val saved = LocationStore.loadLastLocation()
         if (saved != null && placeInfo == null) {
             val lat = saved.first
@@ -331,29 +354,6 @@ fun LocationScreen(isDarkMode: Boolean) {
             latInput = String.format(Locale.US, "%.6f", lat)
             lonInput = String.format(Locale.US, "%.6f", lon)
             performSearch(lat = lat, lon = lon)
-        }
-        BookmarkStore.init(context)
-        SearchHistoryStore.init(context)
-        // initial load
-        bookmarks = BookmarkStore.loadBookmarks()
-        recentSearches = SearchHistoryStore.loadSearchHistory()
-        // Restore persisted map style and distance unit before enabling preference writes.
-        // Legacy "Standard" followed system dark tiles; migrate those installs to Auto.
-        scope.launch {
-            val savedStyle = LocationStore.loadMapStyle()
-            mapStyle = when (savedStyle) {
-                "Standard" -> MapStyle.AUTO
-                else -> MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
-            }
-            val savedUnit = LocationStore.loadDistanceUnit()
-            distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
-            // Restore nearby preferences (radius, category, sort) before the initial
-            // nearby request so the very first Overpass fetch uses the user's choices.
-            nearbyRadius = LocationStore.loadNearbyRadius()
-            nearbyCategory = LocationStore.loadNearbyCategory()
-            nearbySort = LocationStore.loadNearbySort()
-            LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
-            prefsRestored = true
         }
     }
 

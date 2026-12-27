@@ -74,3 +74,8 @@
 - [x] **Stale place fix**: `performSearchForCoordinates` clears `placeInfo` at start so a failed reverse-geocode cannot leave a stale place name visible.
 - [x] **Nearby preference persistence**: `LocationStore` now persists/restores `nearby_radius`, `nearby_category`, `nearby_sort` across restarts.
 - [x] **Place search debounce**: postponed — requires live-as-you-type triggering; current search only fires on an explicit “Search” press.
+- [x] **Preference-restore race fixed**: prefs (radius/category/sort/unit/map style) are now restored synchronously in `LaunchedEffect(Unit)` before the initial search fires, instead of a fire-and-forget `scope.launch` that raced with the launch-restore search — the first Overpass fetch can no longer use default values over saved ones.
+- [ ] **Live place-search suggestions**: Nominatim typeahead while the user types (needs debounce + request cancellation; currently only explicit Search).
+- [ ] **POI detail bottom sheet**: tapping a POI row could open a rich sheet (phone, website, wheelchair, cuisine tags) instead of only re-centering the map.
+- [ ] **Offline map tiles**: bundle low-zoom OSM tiles or add an offline mode for flaky networks.
+- [ ] **Sort chips consolidation**: distance/name/rating chips could move into the same row as radius chips once a settings row exists.
