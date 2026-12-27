@@ -379,7 +379,6 @@ class LocationDataTest {
         assertEquals("italian;pizza", poi.cuisine)
     }
 
-
     @Test
     fun formatPoiRating_withAndWithoutCount() {
         val withCount = NearbyPoi("A", "cafe", 0.0, 0.0, 1.0, rating = 4.5, reviewCount = 12)

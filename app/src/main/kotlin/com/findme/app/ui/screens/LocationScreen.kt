@@ -1569,7 +1569,7 @@ private fun PoiRow(
                 Text(
                     text = extraDetails,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             // Clickable OSM source link (only when the POI came from an OSM node/way/relation).
