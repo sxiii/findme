@@ -194,4 +194,84 @@ class LocationRepositoryTest {
             nearbyCacheMatches(snapshot, 40.7128, -74.0060, 500, "ALL")
         )
     }
+
+    @Test
+    fun testNominatimThrottleDelay_firstRequestWaitsNothing() {
+        // A non-positive lastRequestAt means "never requested".
+        assertEquals(0L, LocationRepository.nominatimThrottleDelay(0L, 1_000L))
+        assertEquals(0L, LocationRepository.nominatimThrottleDelay(-5L, 1_000L))
+    }
+
+    @Test
+    fun testNominatimThrottleDelay_insideWindowWaitsRemainder() {
+        // Requested at t=1000, now t=1500, min interval 1100 -> wait 600 ms.
+        assertEquals(600L, LocationRepository.nominatimThrottleDelay(1_000L, 1_500L))
+        // Custom minimum interval.
+        assertEquals(
+            400L,
+            LocationRepository.nominatimThrottleDelay(1_000L, 2_000L, minIntervalMs = 1_400L)
+        )
+    }
+
+    @Test
+    fun testNominatimThrottleDelay_outsideWindowWaitsNothing() {
+        // Past the window (and exactly at the boundary) there is nothing to wait.
+        assertEquals(0L, LocationRepository.nominatimThrottleDelay(1_000L, 2_100L))
+        assertEquals(0L, LocationRepository.nominatimThrottleDelay(1_000L, 5_000L))
+        // "Now" before the last request (clock moved backwards) extends the
+        // wait rather than shortening it — never a negative wait.
+        assertEquals(5_100L, LocationRepository.nominatimThrottleDelay(5_000L, 1_000L))
+    }
+
+    @Test
+    fun testParsePlaceSuggestions_dedupesAndNormalizesCoordinates() {
+        val body = """
+            [
+              {"lat":"40.7128","lon":"-74.006","display_name":"Times Square, New York","type":"square"},
+              {"lat":"40.712800","lon":"-74.006000","display_name":"Times Square (dup)","type":"square"},
+              {"lat":"48.8584","lon":"2.2945","display_name":"Eiffel Tower, Paris","type":"attraction"}
+            ]
+        """.trimIndent()
+        val parsed = repository.parsePlaceSuggestions(body)
+        assertEquals(2, parsed.size)
+        assertEquals("40.712800", parsed[0].lat)
+        assertEquals("-74.006000", parsed[0].lon)
+        assertEquals("Times Square, New York", parsed[0].displayName)
+        assertEquals("square", parsed[0].type)
+        assertEquals("Eiffel Tower, Paris", parsed[1].displayName)
+    }
+
+    @Test
+    fun testParsePlaceSuggestions_dropsEntriesWithoutCoordinates() {
+        val body = """
+            [
+              {"lat":null,"lon":null,"display_name":"No coords","type":"city"},
+              {"lat":"abc","lon":"-74.0","display_name":"Bad lat","type":"city"},
+              {"lat":"52.5","lon":null,"display_name":"Missing lon","type":"city"},
+              {"lat":"52.52","lon":"13.405","display_name":"Berlin","type":"city"}
+            ]
+        """.trimIndent()
+        val parsed = repository.parsePlaceSuggestions(body)
+        assertEquals(1, parsed.size)
+        assertEquals("Berlin", parsed.single().displayName)
+    }
+
+    @Test
+    fun testParsePlaceSuggestions_emptyAndInvalidBodyYieldEmptyList() {
+        assertTrue(repository.parsePlaceSuggestions("[]").isEmpty())
+        assertTrue(repository.parsePlaceSuggestions("not json at all").isEmpty())
+        assertTrue(repository.parsePlaceSuggestions("""{"unexpected":"object"}""").isEmpty())
+    }
+
+    @Test
+    fun testSearchPlaceSuggestions_shortQueryShortCircuitsWithoutNetwork() {
+        // Under 3 characters: success with an empty list, no Nominatim hit.
+        val short = runBlocking { repository.searchPlaceSuggestions("ab") }
+        assertTrue(short.isSuccess)
+        assertTrue(short.getOrThrow().isEmpty())
+
+        val padded = runBlocking { repository.searchPlaceSuggestions("  ") }
+        assertTrue(padded.isSuccess)
+        assertTrue(padded.getOrThrow().isEmpty())
+    }
 }

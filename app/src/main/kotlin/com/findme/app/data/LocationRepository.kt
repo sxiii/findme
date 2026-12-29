@@ -365,6 +365,24 @@ class LocationRepository {
             "https://overpass-api.de/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter"
         )
+
+        /** Minimum spacing between Nominatim search requests (ToS: max 1 req/s). */
+        const val NOMINATIM_MIN_INTERVAL_MS = 1_100L
+
+        /**
+         * Pure helper: milliseconds to wait before the next Nominatim search
+         * request given the previous request's timestamp, the current time, and
+         * the minimum interval. A non-positive [lastRequestAt] means "never
+         * requested" and waits 0 ms.
+         */
+        fun nominatimThrottleDelay(
+            lastRequestAt: Long,
+            now: Long,
+            minIntervalMs: Long = NOMINATIM_MIN_INTERVAL_MS
+        ): Long {
+            if (lastRequestAt <= 0L) return 0L
+            return (lastRequestAt + minIntervalMs - now).coerceAtLeast(0L)
+        }
     }
 
     @kotlinx.serialization.Serializable
@@ -375,6 +393,37 @@ class LocationRepository {
         val displayName: String? = null
     )
 
+    /** A live place-name suggestion from the Nominatim search API. */
+    @kotlinx.serialization.Serializable
+    data class PlaceSuggestion(
+        val lat: String? = null,
+        val lon: String? = null,
+        @kotlinx.serialization.SerialName("display_name")
+        val displayName: String? = null,
+        val type: String? = null
+    )
+
+    /**
+     * Pure, unit-testable parser for Nominatim search responses: drops entries
+     * without parseable coordinates, dedupes by (lat, lon), and normalizes the
+     * coordinates to 6 decimals so the UI display is stable.
+     */
+    internal fun parsePlaceSuggestions(body: String): List<PlaceSuggestion> {
+        val results = runCatching {
+            json.decodeFromString(ListSerializer(PlaceSuggestion.serializer()), body)
+        }.getOrElse { return emptyList() }
+        val seen = java.util.LinkedHashSet<Pair<Double, Double>>()
+        return results.mapNotNull { suggestion ->
+            val lat = suggestion.lat?.toDoubleOrNull() ?: return@mapNotNull null
+            val lon = suggestion.lon?.toDoubleOrNull() ?: return@mapNotNull null
+            if (!seen.add(lat to lon)) return@mapNotNull null
+            suggestion.copy(
+                lat = String.format(java.util.Locale.US, "%.6f", lat),
+                lon = String.format(java.util.Locale.US, "%.6f", lon)
+            )
+        }
+    }
+
     /**
      * Searches for the best-matching place by name using the Nominatim search API.
      * Returns [PlaceInfo] for the first result, or a 404-style error when no match
@@ -384,6 +433,8 @@ class LocationRepository {
         try {
             val trimmed = query.trim()
             require(trimmed.length >= 3) { "Search query must be at least 3 characters long." }
+
+            throttleNominatim()
 
             val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
             val url = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&addressdetails=1&limit=1"
@@ -428,6 +479,67 @@ class LocationRepository {
             currentCoroutineContext().ensureActive()
             Result.failure(Exception(ErrorMessages.forThrowable(e)))
         }
+    }
+
+    /**
+     * Live typeahead: fetches up to [limit] place-name suggestions for [query]
+     * from the Nominatim search API. Results are parsed through
+     * [parsePlaceSuggestions] (deduped, coordinate-normalized). Shorter queries
+     * (< 3 characters) return an empty list without touching the network, and
+     * the request is throttled so Nominatim stays within its 1 request/second
+     * ToS even under rapid typing. Cancellation propagates like other calls.
+     */
+    suspend fun searchPlaceSuggestions(query: String, limit: Int = 6): Result<List<PlaceSuggestion>> =
+        withContext(Dispatchers.IO) {
+            val trimmed = query.trim()
+            if (trimmed.length < 3) {
+                return@withContext Result.success(emptyList())
+            }
+            try {
+                throttleNominatim()
+                val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+                val clampedLimit = limit.coerceIn(1, 20)
+                val url = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded" +
+                    "&addressdetails=0&limit=$clampedLimit"
+                val request = Request.Builder()
+                    .url(url)
+                    .addHeader("User-Agent", "FindMe/1.0")
+                    .build()
+
+                val body = executeCancellable(request) { response: Response ->
+                    if (!response.isSuccessful) {
+                        throw HttpStatusException(response.code)
+                    }
+                    response.body?.string()
+                        ?: throw Exception("Nominatim search returned an empty response. Try again.")
+                }
+
+                Result.success(parsePlaceSuggestions(body))
+            } catch (e: HttpStatusException) {
+                currentCoroutineContext().ensureActive()
+                Result.failure(Exception(ErrorMessages.forHttp(e.code, "Nominatim")))
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                Result.failure(Exception(ErrorMessages.forThrowable(e)))
+            }
+        }
+
+    /**
+     * Nominatim ToS allows at most 1 request per second; [lastNominatimRequestAt]
+     * plus [throttleNominatim] keep search-endpoint requests at least
+     * [NOMINATIM_MIN_INTERVAL_MS] apart even while the user types.
+     */
+    @Volatile
+    private var lastNominatimRequestAt: Long = 0L
+
+    /** Suspends (cancellably) until Nominatim ToS spacing is satisfied. */
+    private suspend fun throttleNominatim() {
+        val waitMs = nominatimThrottleDelay(lastNominatimRequestAt, System.currentTimeMillis())
+        if (waitMs > 0L) {
+            kotlinx.coroutines.delay(waitMs)
+            currentCoroutineContext().ensureActive()
+        }
+        lastNominatimRequestAt = System.currentTimeMillis()
     }
 
     private class HttpStatusException(val code: Int) : Exception("HTTP $code")

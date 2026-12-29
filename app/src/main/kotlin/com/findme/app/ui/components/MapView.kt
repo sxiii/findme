@@ -92,8 +92,15 @@ fun MapView(
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                            consoleMessage?.let {
-                                if (it.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            consoleMessage?.let { msg ->
+                                // Surface hard script/init failures only. Transient
+                                // tile or CDN hiccups also log console errors (the
+                                // tileerror handler logs "Tile error: …") and must
+                                // not pin a permanent banner over the map.
+                                val text = msg.message()
+                                if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
+                                    (text.startsWith("JS_ERR") || text.startsWith("Leaflet Init Exception"))
+                                ) {
                                     errorMessage = "Map rendering warning. Try another map style."
                                 }
                             }
