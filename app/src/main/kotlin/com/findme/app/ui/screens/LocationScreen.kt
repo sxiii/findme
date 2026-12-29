@@ -485,7 +485,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
         nearbyRadius = LocationStore.loadNearbyRadius()
         nearbyCategory = LocationStore.loadNearbyCategory()
-        nearbySort = LocationStore.loadNearbySort()
+        nearbySort = LocationStore.loadNearbySortMode()
         LocationStore.loadNearbySnapshot()?.let { repository.seedNearbySnapshot(it) }
         prefsRestored = true
 
@@ -526,7 +526,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         scope.launch {
             LocationStore.saveNearbyRadius(nearbyRadius)
             LocationStore.saveNearbyCategory(nearbyCategory)
-            LocationStore.saveNearbySort(nearbySort)
+            LocationStore.saveNearbySortMode(nearbySort)
         }
     }
 

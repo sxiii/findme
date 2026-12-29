@@ -24,6 +24,7 @@ object LocationStore {
     private val NEARBY_RADIUS_KEY = intPreferencesKey("nearby_radius")
     private val NEARBY_CATEGORY_KEY = stringPreferencesKey("nearby_category")
     private val NEARBY_SORT_KEY = stringPreferencesKey("nearby_sort")
+    private val NEARBY_SORT_MODE_KEY = stringPreferencesKey("nearby_sort_mode")
     private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile private var store: DataStore<Preferences>? = null
@@ -115,14 +116,14 @@ object LocationStore {
         return prefs[NEARBY_CATEGORY_KEY] ?: "all"
     }
 
-    /** Saves the nearby sort preference so it persists across restarts. */
-    suspend fun saveNearbySort(sort: String) {
-        dataStore.edit { preferences -> preferences[NEARBY_SORT_KEY] = sort }
+    /** Saves the nearby sort mode so it persists across restarts. */
+    suspend fun saveNearbySortMode(sort: String) {
+        dataStore.edit { preferences -> preferences[NEARBY_SORT_MODE_KEY] = sort }
     }
 
-    /** Loads the persisted nearby sort, defaulting to "distance" when none has been saved. */
-    suspend fun loadNearbySort(): String {
+    /** Loads the persisted nearby sort mode; tolerates old key and defaults to "distance". */
+    suspend fun loadNearbySortMode(): String {
         val prefs = dataStore.data.first()
-        return prefs[NEARBY_SORT_KEY] ?: "distance"
+        return prefs[NEARBY_SORT_MODE_KEY] ?: prefs[NEARBY_SORT_KEY] ?: "distance"
     }
 }
