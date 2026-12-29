@@ -239,6 +239,21 @@ fun formatPoiRating(poi: NearbyPoi): String? = poi.rating?.let { rating ->
     "★ ${String.format(Locale.US, "%.1f", rating)}$count"
 }
 
+/**
+ * Leaflet base zoom for the in-app map that frames POIs fetched within
+ * [radiusMeters]. The zoom is chosen so the full search diameter (2×radius)
+ * fits the ~300 px map height at the equator; at higher latitudes the same
+ * zoom shows even more ground, so the fit is conservative. The 500 m default
+ * still maps to zoom 15, the historical default view.
+ */
+fun baseZoomForRadius(radiusMeters: Int): Int = when {
+    radiusMeters <= 500 -> 15
+    radiusMeters <= 1000 -> 14
+    radiusMeters <= 2000 -> 13
+    radiusMeters <= 4000 -> 12
+    else -> 11
+}
+
 /** Label/value rows for the POI detail bottom sheet; always includes coordinates. */
 fun poiDetailRows(poi: NearbyPoi): List<Pair<String, String>> = buildList {
     poi.phone?.let { add("Phone" to it) }

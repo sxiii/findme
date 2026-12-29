@@ -64,6 +64,7 @@ import com.findme.app.data.NearbyPoi
 import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.PlaceInfo
 import com.findme.app.data.BookmarkStore
+import com.findme.app.data.BookmarkMergeOutcome
 import com.findme.app.data.BookmarkedPlace
 import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
@@ -88,6 +89,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlin.coroutines.resume
 
 private val MIN_TOUCH_TARGET = 48.dp
@@ -116,6 +119,9 @@ fun LocationScreen(isDarkMode: Boolean) {
     var permissionGranted by remember { mutableStateOf(false) }
     /** Tracks the in-flight search job so successive searches cancel the previous one. */
     var searchJob by remember { mutableStateOf<Job?>(null) }
+    /** Tracks the in-flight GeoHack-tab fetch job; a newer search cancels it so its (blocking)
+     *  result cannot overwrite the providers/loading state of the fresher search. */
+    var geoHackJob by remember { mutableStateOf<Job?>(null) }
 
     var latInput by remember { mutableStateOf("40.7128") }
     var lonInput by remember { mutableStateOf("-74.0060") }
@@ -300,11 +306,15 @@ fun LocationScreen(isDarkMode: Boolean) {
         context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
     }
 
-    /** Bookmarks the POI and refreshes the Saved tab list. */
+    /** Bookmarks the POI and refreshes the Saved tab list. Distinguishes a fresh save from re-saving an already-bookmarked coordinate. */
     fun bookmarkPoi(poi: NearbyPoi) {
         scope.launch {
-            BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
-            Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
+            val outcome = BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
+            val message = when (outcome) {
+                BookmarkMergeOutcome.ADDED -> "Bookmarked ${poi.name}"
+                BookmarkMergeOutcome.REPLACED_EXISTING -> "Already bookmarked: ${poi.name}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             bookmarks = BookmarkStore.loadBookmarks()
         }
     }
@@ -342,6 +352,9 @@ fun LocationScreen(isDarkMode: Boolean) {
         onDone: (() -> Unit)? = null
     ) {
         searchJob?.cancel()
+        // A new search re-fetches GeoHack providers itself; cancel the tab's
+        // independent fetch so its stale result cannot overwrite the new one.
+        geoHackJob?.cancel()
         searchJob = scope.launch {
             if (useGPS) {
                 // Await the GPS fix INSIDE this job so cancelling searchJob also
@@ -419,6 +432,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         val label = suggestion.displayName?.takeIf { it.isNotBlank() }
         placeQuery = label?.substringBefore(",")?.trim() ?: placeQuery
         searchJob?.cancel()
+        geoHackJob?.cancel()
         searchJob = scope.launch {
             isPlaceLoading = true
             isNearbyLoading = true
@@ -876,6 +890,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 .fillMaxWidth()
                                 .requiredHeight(300.dp),
                             nearbyPois = nearbyPois,
+                            nearbyRadiusMeters = nearbyRadius,
                             focusCoordinates = focusCoordinates,
                             initialMapStyle = mapStyle,
                             onMapStyleChange = { mapStyle = it },
@@ -955,7 +970,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val radiusOptions = listOf(250, 500, 1000, 2000)
+                                    // Rural-friendly presets included (4 km / 10 km);
+                                    // the repository caps radii at 50..10000 m.
+                                    val radiusOptions = listOf(250, 500, 1000, 2000, 4000, 10000)
                                     radiusOptions.forEach { radius ->
                                         FilterChip(
                                             selected = nearbyRadius == radius,
@@ -1122,22 +1139,33 @@ fun LocationScreen(isDarkMode: Boolean) {
                             }
                             Button(
                                 onClick = {
-                                    scope.launch {
+                                    // Each tap starts a fresh fetch and cancels the previous one.
+                                    // `extract` blocks on OkHttp until done even after cancellation,
+                                    // so stale results are suppressed with isActive checks below.
+                                    geoHackJob?.cancel()
+                                    geoHackJob = scope.launch {
                                         isGeoHackLoading = true
                                         geoHackError = null
                                         try {
                                             val validationError = ErrorMessages.validateCoordinates(latInput, lonInput)
                                             if (validationError != null) {
-                                                geoHackError = validationError
+                                                if (currentCoroutineContext().isActive) {
+                                                    geoHackError = validationError
+                                                }
                                             } else {
                                                 val lat = latInput.toDoubleOrNull()!!
                                                 val lon = lonInput.toDoubleOrNull()!!
-                                                geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
+                                                val providers = GeoHackPageExtractor.extract(lat, lon)
+                                                // A newer search may have superseded this request while the
+                                                // blocking HTTP call ran — never overwrite its state.
+                                                if (!currentCoroutineContext().isActive) return@launch
+                                                geoHackProviders = providers
                                             }
                                         } catch (e: Exception) {
+                                            if (!currentCoroutineContext().isActive) return@launch
                                             geoHackError = e.message ?: "Failed to fetch GeoHack DB"
                                         } finally {
-                                            isGeoHackLoading = false
+                                            if (currentCoroutineContext().isActive) isGeoHackLoading = false
                                         }
                                     }
                                 },
@@ -1854,9 +1882,12 @@ private fun PoiRow(
             }
         }
         Row(
+            // NOTE: do NOT merge this row's descendants into an empty semantics node —
+            // that erases each button's contentDescription from TalkBack traversal.
+            // Each IconButton carries its own label (Focus on map / Open in external
+            // maps / Bookmark <name> / Copy coordinates / Share <name>).
             modifier = Modifier
-                .wrapContentSize()
-                .semantics(mergeDescendants = true) {},
+                .wrapContentSize(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

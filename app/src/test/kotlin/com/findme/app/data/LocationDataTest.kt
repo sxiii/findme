@@ -19,6 +19,7 @@ import com.findme.app.data.NearbyPoiSnapshot
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatPoiRating
 import com.findme.app.data.poiDetailRows
+import com.findme.app.data.baseZoomForRadius
 
 class LocationDataTest {
 
@@ -493,5 +494,34 @@ class LocationDataTest {
         )
         val rows = poiDetailRows(poi)
         assertEquals(listOf("Coordinates"), rows.map { it.first })
+    }
+
+    @Test
+    fun baseZoomForRadius_defaultRadiusKeepsHistoricalZoom15() {
+        assertEquals(15, baseZoomForRadius(250))
+        assertEquals(15, baseZoomForRadius(500))
+    }
+
+    @Test
+    fun baseZoomForRadius_stepsDownAsRadiusGrows() {
+        // Larger search radii zoom out so the POI field stays in the ~300 px view.
+        assertEquals(14, baseZoomForRadius(501))
+        assertEquals(14, baseZoomForRadius(1000))
+        assertEquals(13, baseZoomForRadius(1001))
+        assertEquals(13, baseZoomForRadius(2000))
+        assertEquals(12, baseZoomForRadius(2001))
+        assertEquals(12, baseZoomForRadius(4000))
+        assertEquals(11, baseZoomForRadius(4001))
+        assertEquals(11, baseZoomForRadius(10000))
+    }
+
+    @Test
+    fun baseZoomForRadius_monotonicNonIncreasing() {
+        var previous = Int.MAX_VALUE
+        for (radius in 50..10000 step 50) {
+            val zoom = baseZoomForRadius(radius)
+            assertTrue("Zoom must never increase as radius grows at $radius", zoom <= previous)
+            previous = zoom
+        }
     }
 }
