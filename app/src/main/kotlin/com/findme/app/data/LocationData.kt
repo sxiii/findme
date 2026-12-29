@@ -239,6 +239,19 @@ fun formatPoiRating(poi: NearbyPoi): String? = poi.rating?.let { rating ->
     "★ ${String.format(Locale.US, "%.1f", rating)}$count"
 }
 
+/** Label/value rows for the POI detail bottom sheet; always includes coordinates. */
+fun poiDetailRows(poi: NearbyPoi): List<Pair<String, String>> = buildList {
+    poi.phone?.let { add("Phone" to it) }
+    poi.website?.let { add("Website" to it) }
+    poi.openingHours?.let { add("Opening hours" to it) }
+    poi.cuisine?.let { add("Cuisine" to it) }
+    poi.wheelchair?.let { add("Wheelchair access" to it) }
+    add(
+        "Coordinates" to
+            String.format(Locale.US, "%.6f, %.6f", poi.latitude, poi.longitude)
+    )
+}
+
 /**
  * Distance (meters) and bearing (degrees) from an origin to a bookmark.
  * Returns null when any coordinate is non-finite so the UI can hide the line.
