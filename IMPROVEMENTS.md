@@ -79,3 +79,21 @@
 - [x] **POI detail bottom sheet**: tapping a POI row now opens a rich Material 3 bottom sheet with phone, website, wheelchair, cuisine, opening hours, coordinates, rating, and actions (focus, maps, bookmark, copy, share, OSM source, website); detail rows are produced by the testable `poiDetailRows()` helper.
 - [x] **Extended POI fields**: `NearbyPoi` now carries `phone`, `website`, `wheelchair`, and `cuisine` parsed from OSM tags; details render inline on the POI row and are included in POI share text.
 - [x] **Sort chips consolidation**: distance/name/rating chips now live on the same horizontally scrollable row as the radius chips, reducing vertical UI clutter.
+
+## Bugs fixed (2026-12-29 run)
+- [x] **GPS demo fallback no longer persisted as last location**: `performSearch(useGPS=true)` saved the NYC demo coordinates via `LocationStore.saveLastLocation` even when GPS fell back to the demo location, so the next launch restored New York instead of the user's real last place. Persistence now happens only for genuine fixes.
+- [x] **GPS never actively acquired a fresh fix**: when `lastLocation` was null (fresh install / cleared location data), `awaitLocationUpdate` immediately fell back to NYC without trying. It now (1) tries the last-known fix (8 s budget), (2) actively requests a fresh high-accuracy fix via `requestLocationUpdates` (10 s budget, updates removed on timeout/cancel), and only then (3) falls back to NYC, flagged so the UI can toast and skip persistence.
+- [x] **Map error banner over-triggering**: `WebView.onConsoleMessage` turned every console error — including transient tile-load errors the Leaflet script itself logs — into a pinned "Map rendering warning" overlay. The banner now only appears for hard script/init failures (`JS_ERR`, `Leaflet Init Exception` prefixes).
+- [x] **Clickable "Website" link on POI rows**: when a POI has a website tag, a tappable "Website" button now appears next to the "OSM source" link instead of the URL sitting as inert text in the details line.
+
+## Features added (2026-12-29 run)
+- [x] **Live place-search suggestions (Nominatim typeahead)**: typing in the place field now shows up to 6 debounced (450 ms) Nominatim suggestions with the place type; tapping one jumps straight there (history recorded, coordinates prefilled) without a second Nominatim name lookup. In-flight requests are cancelled on each keystroke. Nominatim search requests are throttled to ≥1.1 s apart (`nominatimThrottleDelay`, unit-tested) to respect the 1 req/s ToS.
+- [x] **Suggestion parsing is testable**: `parsePlaceSuggestions()` drops entries without parseable coordinates, dedupes by (lat, lon), and normalizes coordinates to 6 decimals; covered by unit tests.
+
+## Suggested next improvements (backlog)
+- [ ] **TalkBack deep audit**: POI row action cluster traversal order, tab roles, suggestion list announcement.
+- [ ] **Split LocationScreen.kt (~1900 lines)** into per-screen composables (PoiRow, BookmarkRow, search card, bottom sheet) to keep diffs small.
+- [ ] **Larger radius presets** (4 km / 10 km) for rural searches.
+- [ ] **i18n**: extract user-facing strings to string resources.
+- [ ] **Bookmark dedupe**: warn instead of duplicating when bookmarking an already-saved coordinate.
+- [ ] **POI photos**: surface OSM `photo:` tags / Wikimedia thumbnails in the detail sheet.

@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +56,7 @@ import com.findme.app.data.GeoHackProviderLinks
 import com.findme.app.data.GeoHackReliability
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.LocationRepository
+import com.findme.app.data.LocationRepository.PlaceSuggestion
 import com.findme.app.data.LocationStore
 import com.findme.app.data.SearchHistoryStore
 import com.findme.app.data.SearchHistoryEntry
@@ -76,14 +78,23 @@ import com.findme.app.data.bookmarkDistanceAndBearing
 import com.findme.app.ui.components.MapView
 import com.findme.app.ui.components.PlaceCard
 import com.findme.app.ui.components.MapStyle
+import com.google.android.gms.location.LocationListener
+import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 private val MIN_TOUCH_TARGET = 48.dp
+
+/** NYC demo fallback used when no GPS fix can be obtained at all. */
+private const val NYC_FALLBACK_LAT = 40.7128
+private const val NYC_FALLBACK_LON = -74.0060
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,6 +139,10 @@ fun LocationScreen(isDarkMode: Boolean) {
     var selectedPoi by remember { mutableStateOf<NearbyPoi?>(null) }
 
     var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
+
+    /** Live Nominatim typeahead suggestions for the current place query. */
+    var placeSuggestions by remember { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
+    var isSuggestingPlaces by remember { mutableStateOf(false) }
 
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Location & Map", "GeoHack DB", "Saved")
@@ -343,7 +358,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                 location = LocationCoordinates(glat, glon)
                 latInput = String.format(Locale.US, "%.6f", glat)
                 lonInput = String.format(Locale.US, "%.6f", glon)
-                LocationStore.saveLastLocation(glat, glon)
+                // Persist only genuine fixes — the NYC demo fallback must not
+                // become the user's restored last location on next launch.
+                if (!usedFallback) {
+                    LocationStore.saveLastLocation(glat, glon)
+                }
                 performSearchForCoordinates(glat, glon, forceReload)
             } else {
                 val targetLat = lat ?: location?.latitude
@@ -384,6 +403,34 @@ fun LocationScreen(isDarkMode: Boolean) {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Jumps to a live typeahead suggestion: prefills the coordinate fields,
+     * records the search in history, and runs the standard follow-up fetch
+     * (reverse-geocode + nearby POIs + GeoHack). No second Nominatim name
+     * lookup — the suggestion already carries coordinates.
+     */
+    fun openPlaceSuggestion(suggestion: PlaceSuggestion) {
+        val lat = suggestion.lat?.toDoubleOrNull() ?: return
+        val lon = suggestion.lon?.toDoubleOrNull() ?: return
+        placeSuggestions = emptyList()
+        val label = suggestion.displayName?.takeIf { it.isNotBlank() }
+        placeQuery = label?.substringBefore(",")?.trim() ?: placeQuery
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            isPlaceLoading = true
+            isNearbyLoading = true
+            placeError = null
+            nearbyError = null
+            location = LocationCoordinates(lat, lon)
+            latInput = String.format(Locale.US, "%.6f", lat)
+            lonInput = String.format(Locale.US, "%.6f", lon)
+            LocationStore.saveLastLocation(lat, lon)
+            SearchHistoryStore.saveSearch(lat, lon, label = label)
+            recentSearches = SearchHistoryStore.loadSearchHistory()
+            performSearchForCoordinates(lat, lon)
         }
     }
 
@@ -467,6 +514,27 @@ fun LocationScreen(isDarkMode: Boolean) {
             LocationStore.saveNearbyCategory(nearbyCategory)
             LocationStore.saveNearbySort(nearbySort)
         }
+    }
+
+    // Live typeahead: re-run on every keystroke (the previous effect cancels,
+    // which also cancels the in-flight Nominatim request). Debounce 450 ms;
+    // Nominatim requests are additionally throttled to its 1 req/s ToS inside
+    // the repository. Failures are silent — typeahead never raises an error
+    // card.
+    LaunchedEffect(placeQuery) {
+        val query = placeQuery.trim()
+        if (query.length < 3) {
+            placeSuggestions = emptyList()
+            isSuggestingPlaces = false
+            return@LaunchedEffect
+        }
+        delay(450)
+        isSuggestingPlaces = true
+        placeSuggestions = emptyList()
+        repository.searchPlaceSuggestions(query).onSuccess { suggestions ->
+            placeSuggestions = suggestions
+        }
+        isSuggestingPlaces = false
     }
 
     Column(
@@ -586,6 +654,68 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 enabled = !isPlaceLoading && !isNearbyLoading
                             ) {
                                 Text("Search Place")
+                            }
+
+                            // Live typeahead suggestions: tap one to jump there
+                            // directly (coordinates already known, no re-lookup).
+                            if (placeSuggestions.isNotEmpty() || isSuggestingPlaces) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Suggestions",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                    if (isSuggestingPlaces) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                placeSuggestions.forEach { suggestion ->
+                                    val label = suggestion.displayName?.takeIf { it.isNotBlank() }
+                                        ?: "Unknown place"
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 44.dp)
+                                            .clickable { openPlaceSuggestion(suggestion) }
+                                            .padding(vertical = 4.dp)
+                                            .semantics {
+                                                contentDescription = "Search ${label}"
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Place,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            suggestion.type?.takeIf { it.isNotBlank() }?.let { type ->
+                                                Text(
+                                                    text = type.replace('_', ' '),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.outline
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             HorizontalDivider()
@@ -908,6 +1038,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             },
                                             onOpenOsmSource = if (poi.osmUrl != null) {
                                                 { openOsmSource(poi) }
+                                            } else {
+                                                null
+                                            },
+                                            onOpenWebsite = if (poi.website != null) {
+                                                { openPoiWebsite(poi) }
                                             } else {
                                                 null
                                             }
@@ -1323,42 +1458,81 @@ private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
 }
 
 /**
- * Awaits a location fix via FusedLocationProvider, staying INSIDE the caller's
- * coroutine so cancelling `searchJob` also cancels a pending GPS acquisition —
- * a late fix can no longer overwrite a newer manual search. Falls back to NYC
- * (with [usedFallback] = true) when no fix is available, so loading never hangs.
+ * Awaits a location fix via FusedLocationProviderClient, staying INSIDE the
+ * caller's coroutine so cancelling `searchJob` also cancels a pending GPS
+ * acquisition — a late fix can no longer overwrite a newer manual search.
+ *
+ * Resolution order (the screen never stays stuck loading):
+ *  1. Last known location (8 s budget) — instant on most devices.
+ *  2. A freshly requested high-accuracy fix (10 s budget) — covers first
+ *     launch / cleared location data when `lastLocation` is null. Updates are
+ *     removed on timeout or cancellation so they never leak.
+ *  3. NYC demo fallback, flagged `usedFallback = true` so the caller can toast
+ *     transparency and skip persisting the fake location as the user's last.
  */
 private suspend fun awaitLocationUpdate(
     context: Context
-): Triple<Double, Double, Boolean> = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
-    try {
-        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
-        if (ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            fusedLocationClient.lastLocation.addOnSuccessListener { location ->
-                if (location != null) {
-                    if (continuation.isActive) {
-                        continuation.resume(Triple(location.latitude, location.longitude, false))
-                    }
-                } else if (continuation.isActive) {
-                    // No last location known — fall back to a default so the
-                    // screen never stays stuck in a loading state.
-                    continuation.resume(Triple(40.7128, -74.0060, true))
-                }
-            }.addOnFailureListener {
-                if (continuation.isActive) continuation.resume(Triple(40.7128, -74.0060, true))
-            }.addOnCanceledListener {
-                // Google-play-services task cancelled; fall back so we still finish.
-                if (continuation.isActive) continuation.resume(Triple(40.7128, -74.0060, true))
+): Triple<Double, Double, Boolean> {
+    if (ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return Triple(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, true) // Permission not granted
+    }
+    return try {
+        val fused = LocationServices.getFusedLocationProviderClient(context)
+
+        // 1) Last-known location — the fast path.
+        val last = withTimeoutOrNull(8_000L) {
+            suspendCancellableCoroutine<Location?> { continuation ->
+                fused.lastLocation
+                    .addOnSuccessListener { continuation.resume(it) }
+                    .addOnFailureListener { continuation.resume(null) }
             }
-        } else if (continuation.isActive) {
-            continuation.resume(Triple(40.7128, -74.0060, true)) // Permission not granted: fallback
         }
+        if (last != null) return Triple(last.latitude, last.longitude, false)
+
+        // 2) No usable last fix — actively request a fresh one instead of
+        //    falling back to the demo location immediately.
+        val fresh = withTimeoutOrNull(10_000L) {
+            suspendCancellableCoroutine<Location?> { continuation ->
+                var resumed = false
+                val request = LocationRequest.create()
+                    .setPriority(LocationRequest.PRIORITY_HIGH_ACCURACY)
+                    .setInterval(1_000L)
+                // Holder so the listener can deregister itself without a
+                // forward reference to itself.
+                var listener: LocationListener? = null
+                listener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        if (resumed) return
+                        resumed = true
+                        // First fix is enough — stop the stream.
+                        runCatching { listener?.let { fused.removeLocationUpdates(it) } }
+                        continuation.resume(location)
+                    }
+                }
+                val registered = runCatching {
+                    fused.requestLocationUpdates(request, listener, null)
+                }
+                if (registered.isSuccess) {
+                    continuation.invokeOnCancellation {
+                        runCatching { listener?.let { fused.removeLocationUpdates(it) } }
+                    }
+                } else {
+                    // Could not register updates (e.g. play services missing) —
+                    // bail out of the wait now instead of stalling to timeout.
+                    if (!resumed) continuation.resume(null)
+                }
+            }
+        }
+        if (fresh != null) return Triple(fresh.latitude, fresh.longitude, false)
+
+        // 3) No fix available — demo fallback so loading never hangs.
+        Triple(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, true)
     } catch (e: Exception) {
-        if (continuation.isActive) continuation.resume(Triple(40.7128, -74.0060, true)) // Fallback
+        Triple(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, true) // Fallback
     }
 }
 
@@ -1580,7 +1754,9 @@ private fun PoiRow(
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
     onBookmarkPoi: () -> Unit,
-    onOpenOsmSource: (() -> Unit)? = null
+    onOpenOsmSource: (() -> Unit)? = null,
+    /** Opens the POI's website; present only when the POI carries a website tag. */
+    onOpenWebsite: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -1627,12 +1803,12 @@ private fun PoiRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
-            // Extended POI details pulled from OSM tags (phone, website, wheelchair, cuisine).
+            // Extended POI details pulled from OSM tags (phone, wheelchair, cuisine).
+            // The website is shown as a tappable button below, not plain text.
             val extraDetails = buildString {
                 poi.phone?.let { append("Phone: $it • ") }
                 poi.wheelchair?.let { append("Wheelchair: $it • ") }
-                poi.cuisine?.let { append("Cuisine: $it • ") }
-                poi.website?.let { append("Website: $it") }
+                poi.cuisine?.let { append("Cuisine: $it") }
             }.trimEnd(' ', '•')
             if (extraDetails.isNotEmpty()) {
                 Text(
@@ -1641,18 +1817,39 @@ private fun PoiRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            // Clickable OSM source link (only when the POI came from an OSM node/way/relation).
-            if (poi.osmUrl != null && onOpenOsmSource != null) {
-                TextButton(
-                    onClick = onOpenOsmSource,
-                    contentPadding = PaddingValues(start = 4.dp, top = 0.dp, end = 8.dp, bottom = 0.dp),
-                    modifier = Modifier.height(24.dp)
+            // Clickable source/website links (only when the POI carries them).
+            if (onOpenOsmSource != null || onOpenWebsite != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "OSM source",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    onOpenOsmSource?.let {
+                        TextButton(
+                            onClick = it,
+                            contentPadding = PaddingValues(start = 4.dp, top = 0.dp, end = 8.dp, bottom = 0.dp),
+                            modifier = Modifier.height(24.dp)
+                        ) {
+                            Text(
+                                "OSM source",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    onOpenWebsite?.let {
+                        TextButton(
+                            onClick = it,
+                            contentPadding = PaddingValues(start = 4.dp, top = 0.dp, end = 8.dp, bottom = 0.dp),
+                            modifier = Modifier.height(24.dp)
+                        ) {
+                            Text(
+                                "Website",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }
