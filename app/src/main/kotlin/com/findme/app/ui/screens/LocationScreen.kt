@@ -67,6 +67,7 @@ import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
 import com.findme.app.data.formatPoiRating
+import com.findme.app.data.poiDetailRows
 import com.findme.app.data.OverpassCenter
 import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
@@ -123,6 +124,8 @@ fun LocationScreen(isDarkMode: Boolean) {
     var mapStyle by remember { mutableStateOf(MapStyle.AUTO) }
     /** Gates preference writes until launch restore finishes (avoids overwriting saved values with defaults). */
     var prefsRestored by remember { mutableStateOf(false) }
+    /** POI whose detail bottom sheet is currently open; null when the sheet is dismissed. */
+    var selectedPoi by remember { mutableStateOf<NearbyPoi?>(null) }
 
     var recentSearches by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
 
@@ -223,6 +226,89 @@ fun LocationScreen(isDarkMode: Boolean) {
         searchJob?.cancel()
         searchJob = scope.launch {
             refreshNearbyPois(current.latitude, current.longitude)
+        }
+    }
+
+    /** Re-centers the in-app Leaflet map on the given POI. */
+    fun focusPoiOnMap(poi: NearbyPoi) {
+        focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
+    }
+
+    /** Opens [poi] in Google Maps when installed, falling back to the OSM browser page. */
+    fun openPoiInMaps(poi: NearbyPoi) {
+        val geoUri = Uri.parse(
+            "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})"
+        )
+        val mapIntent = Intent(Intent.ACTION_VIEW, geoUri)
+        mapIntent.setPackage("com.google.android.apps.maps")
+        if (mapIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(mapIntent)
+        } else {
+            context.startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(
+                        "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"
+                    )
+                )
+            )
+        }
+    }
+
+    /** Copies the POI coordinates to the clipboard and gives toast feedback. */
+    fun copyPoiCoordinates(poi: NearbyPoi) {
+        val clip = ClipData.newPlainText(
+            "Coordinates ${poi.name}",
+            "${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}"
+        )
+        clipboardManager.setPrimaryClip(clip)
+        Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Shares the POI details (including OSM source when present) via the system share sheet. */
+    fun sharePoi(poi: NearbyPoi) {
+        val shareText = buildString {
+            appendLine(poi.name)
+            appendLine(poi.category)
+            appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
+            appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
+            formatPoiRating(poi)?.let { appendLine("Rating: $it") }
+            poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
+            poi.website?.let { appendLine("Website: $it") }
+            poi.phone?.let { appendLine("Phone: $it") }
+            poi.openingHours?.let { appendLine("Opening hours: $it") }
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
+    }
+
+    /** Bookmarks the POI and refreshes the Saved tab list. */
+    fun bookmarkPoi(poi: NearbyPoi) {
+        scope.launch {
+            BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
+            Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
+            bookmarks = BookmarkStore.loadBookmarks()
+        }
+    }
+
+    /** Opens the OSM source page in a browser when [poi] has one. */
+    fun openOsmSource(poi: NearbyPoi) {
+        poi.osmUrl?.let { url ->
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+        }
+    }
+
+    /** Opens the POI's website in a browser when present. */
+    fun openPoiWebsite(poi: NearbyPoi) {
+        poi.website?.let { url ->
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
         }
     }
 
@@ -733,7 +819,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     onSelect = { distanceUnit = it }
                                 )
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -746,6 +834,21 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 refreshNearbyOnly()
                                             },
                                             label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        "Sort",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    listOf("distance" to "By distance", "name" to "By name", "rating" to "By rating").forEach { (value, label) ->
+                                        FilterChip(
+                                            selected = nearbySort == value,
+                                            onClick = {
+                                                nearbySort = value
+                                            },
+                                            label = { Text(label) }
                                         )
                                     }
                                 }
@@ -762,23 +865,6 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             onClick = {
                                                 nearbyCategory = value
                                                 refreshNearbyOnly()
-                                            },
-                                            label = { Text(label) }
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    listOf("distance" to "By distance", "name" to "By name", "rating" to "By rating").forEach { (value, label) ->
-                                        FilterChip(
-                                            selected = nearbySort == value,
-                                            onClick = {
-                                                nearbySort = value
                                             },
                                             label = { Text(label) }
                                         )
@@ -803,68 +889,27 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             originLatitude = originLat,
                                             originLongitude = originLon,
                                             onPoiClick = {
-                                        // Re-center the in-app map on the tapped POI.
-                                        // External maps open only via the dedicated map-open action.
-                                        focusCoordinates = LocationCoordinates(poi.latitude, poi.longitude)
-                                    },
+                                                focusPoiOnMap(poi)
+                                            },
+                                            onDetailsClick = {
+                                                selectedPoi = poi
+                                            },
                                             onOpenInMaps = {
-                                                val geoUri = android.net.Uri.parse(
-                                                    "geo:${poi.latitude},${poi.longitude}?q=${poi.latitude},${poi.longitude}(${poi.name})"
-                                                )
-                                                val mapIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, geoUri)
-                                                mapIntent.setPackage("com.google.android.apps.maps")
-                                                if (mapIntent.resolveActivity(context.packageManager) != null) {
-                                                    context.startActivity(mapIntent)
-                                                } else {
-                                                    context.startActivity(
-                                                        android.content.Intent(
-                                                            android.content.Intent.ACTION_VIEW,
-                                                            android.net.Uri.parse(
-                                                                "https://www.openstreetmap.org/?mlat=${poi.latitude}&mlon=${poi.longitude}#map=16/${poi.latitude}/${poi.longitude}"
-                                                            )
-                                                        )
-                                                    )
-                                                }
+                                                openPoiInMaps(poi)
                                             },
                                             onCopyCoordinates = {
-                                                val clip = ClipData.newPlainText(
-                                                    "Coordinates ${poi.name}",
-                                                    "${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}"
-                                                )
-                                                clipboardManager.setPrimaryClip(clip)
-                                                Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
+                                                copyPoiCoordinates(poi)
                                             },
                                             onSharePoi = {
-                                                val shareText = buildString {
-                                                    appendLine(poi.name)
-                                                    appendLine(poi.category)
-                                                    appendLine("${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}")
-                                                    appendLine("${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away")
-                                                    formatPoiRating(poi)?.let { appendLine("Rating: $it") }
-                                                    poi.osmUrl?.let { appendLine("OpenStreetMap source: $it") }
-                                                    poi.website?.let { appendLine("Website: $it") }
-                                                    poi.phone?.let { appendLine("Phone: $it") }
-                                                    poi.openingHours?.let { appendLine("Opening hours: $it") }
-                                                }
-                                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                                    type = "text/plain"
-                                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                                }
-                                                context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
+                                                sharePoi(poi)
                                             },
                                             onBookmarkPoi = {
-                                                scope.launch {
-                                                    BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
-                                                    Toast.makeText(context, "Bookmarked ${poi.name}", Toast.LENGTH_SHORT).show()
-                                                    bookmarks = BookmarkStore.loadBookmarks()
-                                                }
+                                                bookmarkPoi(poi)
                                             },
-                                            onOpenOsmSource = poi.osmUrl?.let { url ->
-                                                {
-                                                    runCatching {
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                                    }
-                                                }
+                                            onOpenOsmSource = if (poi.osmUrl != null) {
+                                                { openOsmSource(poi) }
+                                            } else {
+                                                null
                                             }
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -872,6 +917,29 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                             }
                         }
+                    }
+                    selectedPoi?.let { poi ->
+                        PoiDetailBottomSheet(
+                            poi = poi,
+                            distanceUnit = distanceUnit,
+                            origin = location?.let { it.latitude to it.longitude },
+                            onDismiss = { selectedPoi = null },
+                            onFocusOnMap = { focusPoiOnMap(poi) },
+                            onOpenInMaps = { openPoiInMaps(poi) },
+                            onCopyCoordinates = { copyPoiCoordinates(poi) },
+                            onSharePoi = { sharePoi(poi) },
+                            onBookmarkPoi = { bookmarkPoi(poi) },
+                            onOpenWebsite = if (poi.website != null) {
+                                { openPoiWebsite(poi) }
+                            } else {
+                                null
+                            },
+                            onOpenOsmSource = if (poi.osmUrl != null) {
+                                { openOsmSource(poi) }
+                            } else {
+                                null
+                            }
+                        )
                     }
                 }
             }
@@ -1507,17 +1575,18 @@ private fun PoiRow(
     originLatitude: Double,
     originLongitude: Double,
     onPoiClick: () -> Unit,
+    onDetailsClick: () -> Unit,
     onOpenInMaps: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
     onBookmarkPoi: () -> Unit,
     onOpenOsmSource: (() -> Unit)? = null
 ) {
-    val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPoiClick),
+            .clickable(onClick = onDetailsClick)
+            .semantics { contentDescription = "Open details for ${poi.name}" },
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -1648,6 +1717,164 @@ private fun PoiRow(
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoiDetailBottomSheet(
+    poi: NearbyPoi,
+    distanceUnit: DistanceUnit,
+    origin: Pair<Double, Double>?,
+    onDismiss: () -> Unit,
+    onFocusOnMap: () -> Unit,
+    onOpenInMaps: () -> Unit,
+    onCopyCoordinates: () -> Unit,
+    onSharePoi: () -> Unit,
+    onBookmarkPoi: () -> Unit,
+    onOpenWebsite: (() -> Unit)? = null,
+    onOpenOsmSource: (() -> Unit)? = null
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = poiIconFor(poi.category),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = poi.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = poi.category,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+                IconButton(onClick = onFocusOnMap, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = "Focus ${poi.name} on the map",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            origin?.let { (originLat, originLon) ->
+                Text(
+                    text = "${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away • ${
+                        compassDirection(
+                            bearingDegrees(
+                                originLat,
+                                originLon,
+                                poi.latitude,
+                                poi.longitude
+                            )
+                        )
+                    }",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            formatPoiRating(poi)?.let { ratingLabel ->
+                Text(
+                    text = "Rating: $ratingLabel",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            val details = poiDetailRows(poi)
+            details.forEach { (label, value) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(120.dp)
+                    )
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (onOpenWebsite != null || onOpenOsmSource != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    onOpenWebsite?.let {
+                        OutlinedButton(onClick = it, modifier = Modifier.height(40.dp)) {
+                            Text("Open website")
+                        }
+                    }
+                    onOpenOsmSource?.let {
+                        OutlinedButton(onClick = it, modifier = Modifier.height(40.dp)) {
+                            Text("OSM source")
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = onFocusOnMap, modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Focus", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(onClick = onOpenInMaps, modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Maps", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(onClick = onBookmarkPoi, modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Filled.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Bookmark", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(onClick = onCopyCoordinates, modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Copy", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(onClick = onSharePoi, modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Share", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }

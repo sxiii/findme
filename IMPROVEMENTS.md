@@ -76,6 +76,6 @@
 - [x] **Place search debounce**: postponed — requires live-as-you-type triggering; current search only fires on an explicit “Search” press.
 - [x] **Preference-restore race fixed**: prefs (radius/category/sort/unit/map style) are now restored synchronously in `LaunchedEffect(Unit)` before the initial search fires, instead of a fire-and-forget `scope.launch` that raced with the launch-restore search — the first Overpass fetch can no longer use default values over saved ones.
 - [ ] **Live place-search suggestions**: Nominatim typeahead while the user types (needs debounce + request cancellation; currently only explicit Search).
-- [ ] **POI detail bottom sheet**: tapping a POI row could open a rich sheet (phone, website, wheelchair, cuisine tags) instead of only re-centering the map.
+- [x] **POI detail bottom sheet**: tapping a POI row now opens a rich Material 3 bottom sheet with phone, website, wheelchair, cuisine, opening hours, coordinates, rating, and actions (focus, maps, bookmark, copy, share, OSM source, website); detail rows are produced by the testable `poiDetailRows()` helper.
 - [x] **Extended POI fields**: `NearbyPoi` now carries `phone`, `website`, `wheelchair`, and `cuisine` parsed from OSM tags; details render inline on the POI row and are included in POI share text.
-- [ ] **Sort chips consolidation**: distance/name/rating chips could move into the same row as radius chips once a settings row exists.
+- [x] **Sort chips consolidation**: distance/name/rating chips now live on the same horizontally scrollable row as the radius chips, reducing vertical UI clutter.

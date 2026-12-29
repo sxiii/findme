@@ -18,6 +18,7 @@ import com.findme.app.data.nearbyCacheMatches
 import com.findme.app.data.NearbyPoiSnapshot
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatPoiRating
+import com.findme.app.data.poiDetailRows
 
 class LocationDataTest {
 
@@ -452,5 +453,45 @@ class LocationDataTest {
         )
         val filtered = filterBookmarks(bookmarks, "old", category = null)
         assertEquals(listOf("Old"), filtered.map { it.name })
+    }
+
+    @Test
+    fun poiDetailRows_includesPresentFieldsAndCoordinates() {
+        val poi = NearbyPoi(
+            name = "Test Restaurant",
+            category = "restaurant",
+            latitude = 40.7128,
+            longitude = -74.0060,
+            phone = "+1-555-123-4567",
+            website = "https://example.com",
+            openingHours = "Mo-Fr 09:00-17:00",
+            wheelchair = "yes",
+            cuisine = "italian;pizza"
+        )
+        val labels = poiDetailRows(poi).map { it.first }
+        assertEquals(
+            listOf(
+                "Phone",
+                "Website",
+                "Opening hours",
+                "Cuisine",
+                "Wheelchair access",
+                "Coordinates"
+            ),
+            labels
+        )
+        assertEquals("40.712800, -74.006000", poiDetailRows(poi).last().second)
+    }
+
+    @Test
+    fun poiDetailRows_omitsAbsentOptionalFields() {
+        val poi = NearbyPoi(
+            name = "Simple Cafe",
+            category = "cafe",
+            latitude = 48.8584,
+            longitude = 2.2945
+        )
+        val rows = poiDetailRows(poi)
+        assertEquals(listOf("Coordinates"), rows.map { it.first })
     }
 }
