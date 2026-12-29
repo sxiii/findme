@@ -20,7 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
-import com.findme.app.data.BookmarkedPlace
+import com.findme.app.data.BookmarkMergeOutcome
 import com.findme.app.data.BookmarkStore
 import androidx.compose.ui.unit.dp
 import com.findme.app.data.CoordinateFormat
@@ -75,17 +75,19 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                 IconButton(
                     onClick = {
                         // Bookmark this place
-                        val bookmark = BookmarkedPlace(
-                            latitude = placeInfo.coordinates.latitude,
-                            longitude = placeInfo.coordinates.longitude,
-                            name = placeInfo.displayName,
-                            category = null
-                        )
                         // Save asynchronously
                         scope.launch {
-                            BookmarkStore.saveBookmark(bookmark.latitude, bookmark.longitude, bookmark.name, bookmark.category)
-                            // Optionally show a toast
-                            Toast.makeText(context, "Bookmarked", Toast.LENGTH_SHORT).show()
+                            val outcome = BookmarkStore.saveBookmark(
+                                placeInfo.coordinates.latitude,
+                                placeInfo.coordinates.longitude,
+                                placeInfo.displayName,
+                                null
+                            )
+                            val message = when (outcome) {
+                                BookmarkMergeOutcome.ADDED -> "Bookmarked"
+                                BookmarkMergeOutcome.REPLACED_EXISTING -> "Already bookmarked"
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             onBookmarkSaved()
                         }
                     },

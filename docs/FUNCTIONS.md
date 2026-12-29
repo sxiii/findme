@@ -227,12 +227,19 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** Throws IllegalStateException if save/load called before init.
 **Side effects:** Creates `findme_bookmarks` DataStore file.
 
-### BookmarkStore.saveBookmark(latitude: Double, longitude: Double, name: String?, category: String?)
-**Purpose:** Persist a bookmarked place/coordinate with optional name and category.
+### BookmarkStore.saveBookmark(latitude: Double, longitude: Double, name: String?, category: String?): BookmarkMergeOutcome
+**Purpose:** Persist a bookmarked place/coordinate with optional name and category. Duplicates are merged (see `mergeBookmarks`) instead of appended.
 **Inputs:** latitude, longitude, optional name, optional category.
-**Outputs:** None.
+**Outputs:** `BookmarkMergeOutcome.ADDED` when a new entry was created, `BookmarkMergeOutcome.REPLACED_EXISTING` when an existing bookmark at the same (or ≈10 m near) coordinate was replaced. Callers use the outcome to toast "Bookmarked …" vs "Already bookmarked: …".
 **Errors:** None.
 **Side effects:** Writes to `findme_bookmarks` DataStore.
+
+### mergeBookmarks(existing: List<BookmarkedPlace>, new: BookmarkedPlace): Pair<List<BookmarkedPlace>, BookmarkMergeOutcome>
+**Purpose:** Pure merge used by `BookmarkStore.saveBookmark`: insert `new` into `existing` without creating coordinate duplicates. Detects duplicates by exact coordinate equality AND by 5-decimal (≈10 m grid) near-match, which catches re-saves after GPS drift (e.g. 51.507401 vs 51.507402). Matched entries are removed and `new` takes their place, so fresh name/category/coordinates surface.
+**Inputs:** current bookmark list and the bookmark to save.
+**Outputs:** updated list (never contains two entries for the same place) plus the merge outcome.
+**Errors:** None; non-finite coordinates simply skip the near-match grid key.
+**Side effects:** None (pure, unit-testable).
 
 ### filterBookmarks(bookmarks: List<BookmarkedPlace>, query: String): List<BookmarkedPlace>
 **Purpose:** Filter saved bookmarks by name, category, or coordinates, while keeping newest-first ordering.

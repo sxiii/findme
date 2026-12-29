@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
+import com.findme.app.data.baseZoomForRadius
 import java.util.Locale
 
 enum class MapStyle(val label: String) {
@@ -39,6 +40,8 @@ fun MapView(
     isDarkMode: Boolean,
     modifier: Modifier = Modifier,
     nearbyPois: List<NearbyPoi> = emptyList(),
+    /** Search radius the [nearbyPois] were fetched with; the base zoom adapts so the POI field stays in view. */
+    nearbyRadiusMeters: Int = 500,
     focusCoordinates: LocationCoordinates? = null,
     initialMapStyle: MapStyle = MapStyle.AUTO,
     onMapStyleChange: (MapStyle) -> Unit = {},
@@ -117,6 +120,7 @@ fun MapView(
                         isDarkMode = isDarkMode,
                         style = mapStyle,
                         nearbyPois = nearbyPois,
+                        nearbyRadiusMeters = nearbyRadiusMeters,
                         focusCoordinates = focusCoordinates
                     )
                     tag = htmlContent
@@ -130,6 +134,7 @@ fun MapView(
                     isDarkMode = isDarkMode,
                     style = mapStyle,
                     nearbyPois = nearbyPois,
+                    nearbyRadiusMeters = nearbyRadiusMeters,
                     focusCoordinates = focusCoordinates
                 )
                 // A Retry press bumps lastReloadKey so the update block reloads even
@@ -241,6 +246,7 @@ private fun generateMapHtml(
     isDarkMode: Boolean,
     style: MapStyle,
     nearbyPois: List<NearbyPoi> = emptyList(),
+    nearbyRadiusMeters: Int = 500,
     focusCoordinates: LocationCoordinates? = null
 ): String {
     val bgColor = "#121212"
@@ -268,7 +274,7 @@ private fun generateMapHtml(
     val maxZoom = if (style == MapStyle.TOPO) 17 else 19
     val centerLat = focusCoordinates?.latitude ?: latitude
     val centerLon = focusCoordinates?.longitude ?: longitude
-    val centerZoom = if (focusCoordinates != null) 17 else 15
+    val centerZoom = if (focusCoordinates != null) 17 else baseZoomForRadius(nearbyRadiusMeters)
     val poiMarkersJs = buildPoiMarkersJs(nearbyPois)
 
     return """
