@@ -19,7 +19,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
+import com.findme.app.R
 import com.findme.app.data.BookmarkMergeOutcome
 import com.findme.app.data.BookmarkStore
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
         placeInfo.coordinates.longitude,
         CoordinateFormat.DMS
     )
-    val sourceSummary = "OpenStreetMap / Nominatim"
+    val sourceSummary = stringResource(R.string.source_summary)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -68,7 +70,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "Place Information",
+                    stringResource(R.string.place_info),
                     style = MaterialTheme.typography.titleMedium
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -84,8 +86,8 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                                 null
                             )
                             val message = when (outcome) {
-                                BookmarkMergeOutcome.ADDED -> "Bookmarked"
-                                BookmarkMergeOutcome.REPLACED_EXISTING -> "Already bookmarked"
+                                BookmarkMergeOutcome.ADDED -> context.getString(R.string.bookmarked_short)
+                                BookmarkMergeOutcome.REPLACED_EXISTING -> context.getString(R.string.already_bookmarked_short)
                             }
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             onBookmarkSaved()
@@ -95,7 +97,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                 ) {
                     Icon(
                         Icons.Filled.BookmarkBorder,
-                        contentDescription = "Bookmark place",
+                        contentDescription = stringResource(R.string.bookmark_place),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -112,13 +114,13 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Share place"))
+                        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_place)))
                     },
                     modifier = Modifier.size(MIN_TOUCH_TARGET)
                 ) {
                     Icon(
                         Icons.Filled.Share,
-                        contentDescription = "Share place",
+                        contentDescription = stringResource(R.string.share_place),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -144,7 +146,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                 ) {
                     Icon(
                         Icons.Filled.OpenInNew,
-                        contentDescription = "Open place in external maps",
+                        contentDescription = stringResource(R.string.open_in_external_maps),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -153,48 +155,48 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoRowWithCopy(
-                    label = "Source",
+                    label = stringResource(R.string.source_label),
                     value = sourceSummary,
                     onCopy = {
                         val clip = ClipData.newPlainText("Source", sourceSummary)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied source", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_source), Toast.LENGTH_SHORT).show()
                     }
                 )
                 InfoRowWithCopy(
-                    label = "Description",
+                    label = stringResource(R.string.description),
                     value = placeInfo.displayName,
                     onCopy = {
                         val clip = ClipData.newPlainText("Description", placeInfo.displayName)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied description", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_description), Toast.LENGTH_SHORT).show()
                     }
                 )
                 InfoRowWithCopy(
-                    label = "Address",
+                    label = stringResource(R.string.address),
                     value = placeInfo.address,
                     onCopy = {
                         val clip = ClipData.newPlainText("Address", placeInfo.address)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied address", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_address), Toast.LENGTH_SHORT).show()
                     }
                 )
                 InfoRowWithCopy(
-                    label = "Decimal coordinates",
+                    label = stringResource(R.string.decimal_coordinates),
                     value = decimalCoordinates,
                     onCopy = {
                         val clip = ClipData.newPlainText("Decimal coordinates", decimalCoordinates)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied decimal coordinates", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_decimal_coordinates), Toast.LENGTH_SHORT).show()
                     }
                 )
                 InfoRowWithCopy(
-                    label = "DMS coordinates",
+                    label = stringResource(R.string.dms_coordinates),
                     value = dmsCoordinates,
                     onCopy = {
                         val clip = ClipData.newPlainText("DMS coordinates", dmsCoordinates)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied DMS coordinates", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_dms_coordinates), Toast.LENGTH_SHORT).show()
                     }
                 )
             }
@@ -235,7 +237,7 @@ fun InfoRowWithCopy(label: String, value: String, onCopy: () -> Unit) {
         ) {
             Icon(
                 Icons.Filled.ContentCopy,
-                contentDescription = "Copy $label",
+                contentDescription = stringResource(R.string.copy_label, label),
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.primary
             )

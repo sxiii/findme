@@ -19,11 +19,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.findme.app.R
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.baseZoomForRadius
+import com.findme.app.data.escapeForHtml
+import com.findme.app.data.escapeForJsString
 import java.util.Locale
 
 enum class MapStyle(val label: String) {
@@ -75,9 +79,9 @@ fun MapView(
                             val url = request?.url?.toString().orEmpty()
                             if (url.contains("favicon.ico")) return
                             errorMessage = if (request?.isForMainFrame == true) {
-                                "Map failed to load: ${error?.description ?: "unknown error"}"
+                                context.getString(R.string.map_failed_to_load, error?.description ?: "unknown error")
                             } else {
-                                "A map resource could not be loaded."
+                                context.getString(R.string.map_resource_load_failed)
                             }
                         }
 
@@ -88,8 +92,13 @@ fun MapView(
                         ) {
                             super.onReceivedHttpError(view, request, errorResponse)
                             val status = errorResponse?.statusCode ?: 0
-                            if (status >= 400) {
-                                errorMessage = "Map tiles returned HTTP $status. Check your connection."
+                            // Tile sub-resource 4xx are transient data gaps
+                            // (e.g. a tile provider returning 404 for an area
+                            // it has no data for) — pinning a banner for them
+                            // permanently clutters the map. Only hard
+                            // main-frame failures raise the banner.
+                            if (status >= 400 && request?.isForMainFrame == true) {
+                                errorMessage = context.getString(R.string.map_tiles_http_error, status)
                             }
                         }
                     }
@@ -104,7 +113,7 @@ fun MapView(
                                 if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
                                     (text.startsWith("JS_ERR") || text.startsWith("Leaflet Init Exception"))
                                 ) {
-                                    errorMessage = "Map rendering warning. Try another map style."
+                                    errorMessage = context.getString(R.string.map_rendering_warning)
                                 }
                             }
                             return super.onConsoleMessage(consoleMessage)
@@ -174,7 +183,7 @@ fun MapView(
                             reloadKey++ // triggers reload
                         }
                     ) {
-                        Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
             }
@@ -199,7 +208,7 @@ fun MapView(
         ) {
             Icon(
                 Icons.Filled.Layers,
-                contentDescription = "Map style: ${mapStyle.label}",
+                contentDescription = stringResource(R.string.map_style_desc, mapStyle.label),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -234,7 +243,7 @@ fun MapView(
         ) {
             Icon(
                 imageVector = Icons.Filled.OpenInNew,
-                contentDescription = "Open in Maps"
+                contentDescription = stringResource(R.string.open_in_maps)
             )
         }
     }
@@ -364,35 +373,33 @@ private fun generateMapHtml(
     """.trimIndent()
 }
 
+/**
+ * Builds the Leaflet marker JS for the given POIs.
+ *
+ * Dynamic values pass through two escape layers (see [escapeForJsString] /
+ * [escapeForHtml]):
+ *  - the marker `title` needs only JS-string escaping — feeding it HTML
+ *    entities would display `&amp;` literally in the tooltip;
+ *  - the popup body is HTML rendered by Leaflet, so it needs HTML escaping
+ *    FIRST, then JS-string escaping for the wrapping literal.
+ * The previous single-pass escape mixed the layers up, so a name like
+ * `O'Brien & Sons` rendered its entities verbatim in the marker tooltip.
+ */
 private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
     if (pois.isEmpty()) return ""
     return pois.joinToString("\n") { poi ->
-        val escapedName = poi.name
-            .replace("\\", "\\\\")  // backslash -> double backslash
-            .replace("&", "&amp;")  // &
-            .replace("<", "&lt;")   // <
-            .replace(">", "&gt;")   // >
-            .replace("'", "\\'")   // ' -> escape in JS string
-            .replace("\n", " ")
-            .replace("\r", " ")
-        val escapedCategory = poi.category
-            .replace("\\", "\\\\")
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("'", "\\'")
-            .replace("\n", " ")
         val lat = poi.latitude
         val lon = poi.longitude
         val ratingHtml = poi.rating?.let { r ->
             val count = poi.reviewCount ?: 0
             "<br/>${"★ " + String.format(Locale.US, "%.1f", r)}${(if (count > 0) " ($count)" else "")}"
         } ?: ""
-        val osmHtml = poi.osmUrl?.let { url ->
-            val safeUrl = url.replace("\"", "&quot;")
-            "<br/><a href=\"$safeUrl\" target=\"_blank\" style=\"color:#72e0c1; text-decoration:none;\">OSM source</a>"
+        val osmLinkHtml = poi.osmUrl?.let { url ->
+            "<br/><a href=\"$url\" target=\"_blank\" style=\"color:#72e0c1; text-decoration:none;\">OSM source</a>"
         } ?: ""
-        "L.marker([$lat, $lon], { title: '$escapedName' }).addTo(map).bindPopup('<strong>$escapedName</strong><br/>$escapedCategory$ratingHtml<br/>$lat, $lon$osmHtml');"
+        val popupHtml = "<strong>${poi.name}</strong><br/>${poi.category}$ratingHtml<br/>$lat, $lon$osmLinkHtml"
+        "L.marker([$lat, $lon], { title: '${escapeForJsString(poi.name)}' }).addTo(map)" +
+            ".bindPopup('${escapeForJsString(escapeForHtml(popupHtml))}');"
     }
 }
 
@@ -414,7 +421,7 @@ private fun BoxScope.ShareButton(onShareMap: (() -> Unit)?) {
     ) {
         Icon(
             imageVector = Icons.Filled.Share,
-            contentDescription = "Share map view",
+            contentDescription = stringResource(R.string.share_map_view),
             modifier = Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.primary
         )

@@ -91,9 +91,19 @@
 - [x] **Suggestion parsing is testable**: `parsePlaceSuggestions()` drops entries without parseable coordinates, dedupes by (lat, lon), and normalizes coordinates to 6 decimals; covered by unit tests.
 
 ## Suggested next improvements (backlog)
-- [ ] **TalkBack deep audit**: POI row action cluster traversal order, tab roles, suggestion list announcement.
-- [ ] **Split LocationScreen.kt (~1900 lines)** into per-screen composables (PoiRow, BookmarkRow, search card, bottom sheet) to keep diffs small.
-- [ ] **Larger radius presets** (4 km / 10 km) for rural searches.
-- [ ] **i18n**: extract user-facing strings to string resources.
-- [ ] **Bookmark dedupe**: warn instead of duplicating when bookmarking an already-saved coordinate.
-- [ ] **POI photos**: surface OSM `photo:` tags / Wikimedia thumbnails in the detail sheet.
+- [x] **TalkBack deep audit**: POI row action cluster traversal order (each button keeps its own label; the row carries a merged "Open details for X" description without merging descendants), tab roles (`"<title> tab"` semantics), suggestion list announcements (`"Search <name>"` per row), bookmark row distance/bearing label. Verified in this and the 2026-12-29 runs.
+- [ ] **Split LocationScreen.kt (~1900 lines)** into per-screen composables (PoiRow, BookmarkRow, search card, bottom sheet) to keep diffs small. *(Partially done 2026-12-29: PoiRow / BookmarkRow / DistanceUnitToggle / PoiDetailBottomSheet / EmptyStateCard / ErrorCard extracted as private composables; file still 2100+ lines with all three tabs.)*
+- [x] **Larger radius presets** (4 km / 10 km) for rural searches. *(Done 2026-12-29 in PR #12: 4 km / 10 km chips added to the radius row.)*
+- [x] **i18n**: extract user-facing strings to string resources. *(Done 2026-12-30: all user-visible text + TalkBack labels in `LocationScreen`, `PlaceCard`, and `MapView` routed through `values/strings.xml` (~120 strings). Inter-app share payloads and the data-layer `poiDetailRows` labels stay English on purpose; MapView's generated Leaflet HTML/JS internals remain untranslated.)*
+- [x] **Bookmark dedupe**: warn instead of duplicating when bookmarking an already-saved coordinate. *(Done 2026-12-29 in PR #12: `BookmarkMergeOutcome`-aware toasts.)*
+- [ ] **i18n leftovers**: translate data-layer detail labels (`poiDetailRows`) and inter-app share payloads when a real second locale is added; i18n of the generated Leaflet HTML/JS in `MapView`.
+- [ ] **Compose UI tests**: `PoiDetailBottomSheet` / `PoiRow` interaction tests (needs `createComposeRule` + Robolectric setup).
+- [ ] **POI photos**: surface OSM `photo:` tags / Wikimedia thumbnails in the detail sheet. *(Still open: commit `37445ac`'s message claims this was added, but its diff only touches `LocationStore.kt` + 4 lines in `LocationScreen.kt` — no fetch or render code exists.)*
+
+## Bugs fixed (2026-12-30 run)
+- [x] **Map error banner over-triggered on tile 4xx**: `WebViewClient.onReceivedHttpError` pinned the "Map tiles returned HTTP 4xx" banner for ANY failed sub-resource — tile providers legitimately return 404 for areas/zooms they have no data for (e.g. OpenTopoMap), leaving a permanent banner over the map. The banner now only appears for hard main-frame failures; transient tile failures are handled by Leaflet's `tileerror` path (logged, not shown).
+- [x] **Leaflet marker tooltips double-escaped entities**: `buildPoiMarkersJs` applied one combined JS+HTML escape to both the marker `title` attribute and the popup body, so a name like `O'Brien & Sons` rendered `&amp;` literally in the tooltip. Escaping is now split into two tested layers (`escapeForJsString` + `escapeForHtml` in `data/MapHtml.kt`, covered by `MapHtmlTest`): the title gets JS-string escaping only; the popup HTML gets HTML escaping first, then JS-string escaping.
+
+## Features added (2026-12-30 run)
+- [x] **POI "Directions" action**: the POI detail bottom sheet gains a Directions button (Focus / Maps / **Directions** / Bookmark / Copy / Share). It prefers the Google Maps app via a `dir` deep link (`googleMapsDirectionsUrl`, origin = current location when known) and falls back to the OSM directions page in a browser (`poiDirectionsUrl`). Both URL builders are pure and unit-tested (`DirectionsTest`).
+- [x] **i18n string extraction**: `strings.xml` went from a 22-string stub to ~120 strings; `LocationScreen`, `PlaceCard`, and `MapView` now use `stringResource` / `Context.getString` for all visible text and accessibility labels (see "i18n leftovers" above for what intentionally stays English).

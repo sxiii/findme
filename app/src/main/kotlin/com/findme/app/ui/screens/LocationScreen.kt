@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Place
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.findme.app.R
 import com.findme.app.data.ErrorMessages
 import com.findme.app.data.GeoHackPageExtractor
 import com.findme.app.data.GeoHackProviderLinks
@@ -70,7 +73,9 @@ import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
 import com.findme.app.data.formatPoiRating
+import com.findme.app.data.googleMapsDirectionsUrl
 import com.findme.app.data.poiDetailRows
+import com.findme.app.data.poiDirectionsUrl
 import com.findme.app.data.OverpassCenter
 import com.findme.app.data.bearingDegrees
 import com.findme.app.data.compassDirection
@@ -151,7 +156,11 @@ fun LocationScreen(isDarkMode: Boolean) {
     var isSuggestingPlaces by remember { mutableStateOf(false) }
 
     var selectedTab by remember { mutableStateOf(0) }
-    val tabs = listOf("Location & Map", "GeoHack DB", "Saved")
+    val tabs = listOf(
+        stringResource(R.string.tab_location_map),
+        stringResource(R.string.tab_geohack),
+        stringResource(R.string.tab_saved)
+    )
 
     /**
      * Performs the actual place info, nearby POIs, and GeoHack fetch for the given coordinates.
@@ -173,7 +182,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         repository.reverseGeocode(lat, lon, forceReload = forceReload).onSuccess { info ->
             placeInfo = info
         }.onFailure { err ->
-            placeError = err.message ?: "Failed to look up this place"
+            placeError = err.message ?: context.getString(R.string.failed_to_lookup_place)
         }
         isPlaceLoading = false
 
@@ -196,7 +205,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                 nearbyFromCache = true
                 nearbyError = null
             } else {
-                nearbyError = err.message ?: "Failed to load nearby places"
+                nearbyError = err.message ?: context.getString(R.string.failed_to_load_nearby)
             }
         }
         isNearbyLoading = false
@@ -205,7 +214,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         runCatching {
             geoHackProviders = GeoHackPageExtractor.extract(lat, lon)
         }.onFailure { err ->
-            geoHackError = err.message ?: "Failed to fetch GeoHack DB"
+            geoHackError = err.message ?: context.getString(R.string.failed_to_fetch_geohack)
         }
         isGeoHackLoading = false
     }
@@ -235,7 +244,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                 nearbyFromCache = true
                 nearbyError = null
             } else {
-                nearbyError = err.message ?: "Failed to load nearby places"
+                nearbyError = err.message ?: context.getString(R.string.failed_to_load_nearby)
             }
         }
         isNearbyLoading = false
@@ -283,7 +292,7 @@ fun LocationScreen(isDarkMode: Boolean) {
             "${String.format(Locale.US, "%.6f", poi.latitude)}, ${String.format(Locale.US, "%.6f", poi.longitude)}"
         )
         clipboardManager.setPrimaryClip(clip)
-        Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.copied_coordinates), Toast.LENGTH_SHORT).show()
     }
 
     /** Shares the POI details (including OSM source when present) via the system share sheet. */
@@ -303,7 +312,7 @@ fun LocationScreen(isDarkMode: Boolean) {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shareText)
         }
-        context.startActivity(Intent.createChooser(intent, "Share ${poi.name}"))
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_poi_title, poi.name)))
     }
 
     /** Bookmarks the POI and refreshes the Saved tab list. Distinguishes a fresh save from re-saving an already-bookmarked coordinate. */
@@ -311,8 +320,8 @@ fun LocationScreen(isDarkMode: Boolean) {
         scope.launch {
             val outcome = BookmarkStore.saveBookmark(poi.latitude, poi.longitude, poi.name, poi.category)
             val message = when (outcome) {
-                BookmarkMergeOutcome.ADDED -> "Bookmarked ${poi.name}"
-                BookmarkMergeOutcome.REPLACED_EXISTING -> "Already bookmarked: ${poi.name}"
+                BookmarkMergeOutcome.ADDED -> context.getString(R.string.bookmarked, poi.name)
+                BookmarkMergeOutcome.REPLACED_EXISTING -> context.getString(R.string.already_bookmarked, poi.name)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             bookmarks = BookmarkStore.loadBookmarks()
@@ -334,6 +343,25 @@ fun LocationScreen(isDarkMode: Boolean) {
             runCatching {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             }
+        }
+    }
+
+    /**
+     * Opens turn-by-turn directions to [poi]. Prefers the Google Maps app
+     * (deep link pinned to its package, with the current location as origin
+     * when known); falls back to the OpenStreetMap directions page in a
+     * browser when no maps app is installed.
+     */
+    fun openPoiDirections(poi: NearbyPoi) {
+        val origin = location?.let { it.latitude to it.longitude }
+        val gmapsIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(googleMapsDirectionsUrl(poi.latitude, poi.longitude, origin))
+        ).apply { setPackage("com.google.android.apps.maps") }
+        if (gmapsIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(gmapsIntent)
+        } else {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(poiDirectionsUrl(poi, origin))))
         }
     }
 
@@ -364,7 +392,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                 if (usedFallback) {
                     Toast.makeText(
                         context,
-                        "GPS unavailable — showing New York City as a demo location.",
+                        context.getString(R.string.gps_unavailable_toast),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -458,7 +486,7 @@ fun LocationScreen(isDarkMode: Boolean) {
         } else {
             Toast.makeText(
                 context,
-                "Location permission denied. Enable it in Settings or search coordinates manually.",
+                context.getString(R.string.location_permission_denied),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -559,11 +587,12 @@ fun LocationScreen(isDarkMode: Boolean) {
     ) {
         TabRow(selectedTabIndex = selectedTab) {
             tabs.forEachIndexed { index, title ->
+                val tabA11y = stringResource(R.string.tab_a11y, title)
                 Tab(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
                     text = { Text(title) },
-                    modifier = Modifier.semantics { contentDescription = "$title tab" }
+                    modifier = Modifier.semantics { contentDescription = tabA11y }
                 )
             }
         }
@@ -597,9 +626,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                             .height(48.dp),
                         enabled = !isPlaceLoading && !isNearbyLoading
                     ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = "Get GPS location")
+                        Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.get_gps_location_desc))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isPlaceLoading || isNearbyLoading) "Locating..." else "Get GPS Location")
+                        Text(if (isPlaceLoading || isNearbyLoading) stringResource(R.string.locating) else stringResource(R.string.get_gps_location))
                     }
 
                     // Place-name + manual coordinate search
@@ -612,15 +641,15 @@ fun LocationScreen(isDarkMode: Boolean) {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                "Search by place name",
+                                stringResource(R.string.search_by_place_name),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             OutlinedTextField(
                                 value = placeQuery,
                                 onValueChange = { placeQuery = it },
-                                label = { Text("Place or address") },
-                                placeholder = { Text("e.g. Times Square") },
+                                label = { Text(stringResource(R.string.place_or_address)) },
+                                placeholder = { Text(stringResource(R.string.place_example)) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true
                             )
@@ -628,7 +657,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 onClick = {
                                     val query = placeQuery.trim()
                                     if (query.length < 3) {
-                                        placeError = "Enter at least 3 characters to search by place name."
+                                        placeError = context.getString(R.string.place_search_too_short)
                                         nearbyError = null
                                         return@Button
                                     }
@@ -658,7 +687,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 info.coordinates.longitude
                                             )
                                         }.onFailure { err ->
-                                            placeError = err.message ?: "Place search failed"
+                                            placeError = err.message ?: context.getString(R.string.place_search_failed)
                                             isPlaceLoading = false
                                             isNearbyLoading = false
                                         }
@@ -667,7 +696,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !isPlaceLoading && !isNearbyLoading
                             ) {
-                                Text("Search Place")
+                                Text(stringResource(R.string.search_place))
                             }
 
                             // Live typeahead suggestions: tap one to jump there
@@ -679,7 +708,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "Suggestions",
+                                        stringResource(R.string.suggestions),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.outline
                                     )
@@ -693,7 +722,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                                 placeSuggestions.forEach { suggestion ->
                                     val label = suggestion.displayName?.takeIf { it.isNotBlank() }
-                                        ?: "Unknown place"
+                                        ?: stringResource(R.string.unknown_place)
+                                    val suggestionA11y = stringResource(R.string.search_suggestion, label)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -701,7 +731,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             .clickable { openPlaceSuggestion(suggestion) }
                                             .padding(vertical = 4.dp)
                                             .semantics {
-                                                contentDescription = "Search ${label}"
+                                                contentDescription = suggestionA11y
                                             },
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -735,7 +765,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             HorizontalDivider()
 
                             Text(
-                                "Or search custom coordinates",
+                                stringResource(R.string.or_search_custom_coordinates),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -746,14 +776,14 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 OutlinedTextField(
                                     value = latInput,
                                     onValueChange = { latInput = it },
-                                    label = { Text("Lat") },
+                                    label = { Text(stringResource(R.string.lat_label)) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = lonInput,
                                     onValueChange = { lonInput = it },
-                                    label = { Text("Lon") },
+                                    label = { Text(stringResource(R.string.lon_label)) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
@@ -777,7 +807,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !isPlaceLoading && !isNearbyLoading
                             ) {
-                                Text("Search Coordinates & Load POIs")
+                                Text(stringResource(R.string.search_coordinates_load_pois))
                             }
                         }
                     }
@@ -798,10 +828,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "Recent Searches",
+                                        stringResource(R.string.recent_searches),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                    val clearAllA11y = stringResource(R.string.clear_recent_searches)
                                     TextButton(
                                         onClick = {
                                             scope.launch {
@@ -811,10 +842,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         },
                                         contentPadding = PaddingValues(0.dp),
                                         modifier = Modifier.height(24.dp).semantics {
-                                            contentDescription = "Clear all recent searches"
+                                            contentDescription = clearAllA11y
                                         }
                                     ) {
-                                        Text("Clear All", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.clear_all), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 Row(
@@ -860,7 +891,7 @@ fun LocationScreen(isDarkMode: Boolean) {
 
                     placeError?.let { err ->
                         ErrorCard(
-                            title = "Place lookup error",
+                            title = stringResource(R.string.place_lookup_error),
                             message = err,
                             onRetry = {
                                 performSearch(forceReload = true)
@@ -870,7 +901,7 @@ fun LocationScreen(isDarkMode: Boolean) {
 
                     nearbyError?.let { err ->
                         ErrorCard(
-                            title = "Nearby POIs error",
+                            title = stringResource(R.string.nearby_pois_error),
                             message = err,
                             onRetry = { refreshNearbyOnly() }
                         )
@@ -906,20 +937,20 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Share map view"))
+                                context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_map_view)))
                             }
                         )
 
                         val nearbyCategories = listOf(
-                            "all" to "All",
-                            "food" to "Food",
-                            "transit" to "Transit",
-                            "pharmacy" to "Pharmacy",
-                            "grocery" to "Grocery",
-                            "hospital" to "Hospital",
-                            "parking" to "Parking",
-                            "atm" to "ATM",
-                            "leisure" to "Leisure"
+                            "all" to stringResource(R.string.category_all),
+                            "food" to stringResource(R.string.category_food),
+                            "transit" to stringResource(R.string.category_transit),
+                            "pharmacy" to stringResource(R.string.category_pharmacy),
+                            "grocery" to stringResource(R.string.category_grocery),
+                            "hospital" to stringResource(R.string.category_hospital),
+                            "parking" to stringResource(R.string.category_parking),
+                            "atm" to stringResource(R.string.category_atm),
+                            "leisure" to stringResource(R.string.category_leisure)
                         )
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -935,7 +966,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "Nearby Objects & POIs (OpenStreetMap)",
+                                        stringResource(R.string.nearby_objects_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
@@ -947,14 +978,14 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
-                                            contentDescription = "Refresh nearby places",
+                                            contentDescription = stringResource(R.string.refresh_nearby),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
                                 if (nearbyFromCache) {
                                     Text(
-                                        "Showing cached results — Overpass unreachable",
+                                        stringResource(R.string.cached_results_banner),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.tertiary
                                     )
@@ -980,16 +1011,28 @@ fun LocationScreen(isDarkMode: Boolean) {
                                                 nearbyRadius = radius
                                                 refreshNearbyOnly()
                                             },
-                                            label = { Text(if (radius >= 1000) "${radius / 1000} km" else "${radius} m") }
+                                            label = {
+                                                Text(
+                                                    if (radius >= 1000) {
+                                                        stringResource(R.string.radius_km, radius / 1000)
+                                                    } else {
+                                                        stringResource(R.string.radius_m, radius)
+                                                    }
+                                                )
+                                            }
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        "Sort",
+                                        stringResource(R.string.sort_label),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    listOf("distance" to "By distance", "name" to "By name", "rating" to "By rating").forEach { (value, label) ->
+                                    listOf(
+                                        "distance" to stringResource(R.string.sort_by_distance),
+                                        "name" to stringResource(R.string.sort_by_name),
+                                        "rating" to stringResource(R.string.sort_by_rating)
+                                    ).forEach { (value, label) ->
                                         FilterChip(
                                             selected = nearbySort == value,
                                             onClick = {
@@ -1019,10 +1062,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                                 if (nearbyPois.isEmpty() && !isNearbyLoading && nearbyError == null) {
                                     EmptyStateCard(
-                                        title = "No nearby places found",
-                                        message = "Try widening the radius or switching the category filter.",
+                                        title = stringResource(R.string.no_nearby_places_found),
+                                        message = stringResource(R.string.no_nearby_places_hint),
                                         icon = Icons.Filled.Place,
-                                        contentDescription = "No nearby places found"
+                                        contentDescription = stringResource(R.string.no_nearby_places_found)
                                     )
                                 } else {
                                     val originLat = location?.latitude ?: 0.0
@@ -1078,6 +1121,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             onDismiss = { selectedPoi = null },
                             onFocusOnMap = { focusPoiOnMap(poi) },
                             onOpenInMaps = { openPoiInMaps(poi) },
+                            onDirections = { openPoiDirections(poi) },
                             onCopyCoordinates = { copyPoiCoordinates(poi) },
                             onSharePoi = { sharePoi(poi) },
                             onBookmarkPoi = { bookmarkPoi(poi) },
@@ -1114,7 +1158,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                "GeoHack DB Coordinate Query",
+                                stringResource(R.string.geohack_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -1125,14 +1169,14 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 OutlinedTextField(
                                     value = latInput,
                                     onValueChange = { latInput = it },
-                                    label = { Text("Latitude") },
+                                    label = { Text(stringResource(R.string.latitude_label)) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = lonInput,
                                     onValueChange = { lonInput = it },
-                                    label = { Text("Longitude") },
+                                    label = { Text(stringResource(R.string.longitude_label)) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
@@ -1163,7 +1207,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             }
                                         } catch (e: Exception) {
                                             if (!currentCoroutineContext().isActive) return@launch
-                                            geoHackError = e.message ?: "Failed to fetch GeoHack DB"
+                                            geoHackError = e.message ?: context.getString(R.string.failed_to_fetch_geohack)
                                         } finally {
                                             if (currentCoroutineContext().isActive) isGeoHackLoading = false
                                         }
@@ -1172,7 +1216,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !isGeoHackLoading
                             ) {
-                                Text(if (isGeoHackLoading) "Querying GeoHack DB..." else "Fetch GeoHack DB")
+                                Text(if (isGeoHackLoading) stringResource(R.string.querying_geohack) else stringResource(R.string.fetch_geohack))
                             }
                             geoHackError?.let {
                                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -1187,7 +1231,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         ) {
                             Box(modifier = Modifier.padding(32.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    "Tap 'Fetch GeoHack DB' above to load map links.",
+                                    stringResource(R.string.geohack_empty_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.outline
                                 )
@@ -1195,7 +1239,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                         }
                     } else {
                         Text(
-                            "GeoHack DB (${geoHackProviders.size} Providers)",
+                            stringResource(R.string.geohack_providers_count, geoHackProviders.size),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1263,11 +1307,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                 ) {
                     if (bookmarks.isEmpty()) {
                         EmptyStateCard(
-                            title = "No saved places yet",
-                            message = "Bookmark a place from the Location tab by tapping the bookmark icon. Saved places will appear here.",
+                            title = stringResource(R.string.no_saved_places_yet),
+                            message = stringResource(R.string.no_saved_places_yet_hint),
                             icon = Icons.Filled.BookmarkBorder,
-                            contentDescription = "No saved places",
-                            actionLabel = "Search a place",
+                            contentDescription = stringResource(R.string.no_saved_places),
+                            actionLabel = stringResource(R.string.search_a_place),
                             onAction = { selectedTab = 0 }
                         )
                     } else {
@@ -1289,7 +1333,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             category = if (bookmarkCategory == "all") null else bookmarkCategory
                         )
                         Text(
-                            "Saved Places (${visibleBookmarks.size}/${bookmarks.size})",
+                            stringResource(R.string.saved_places_count, visibleBookmarks.size, bookmarks.size),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1297,11 +1341,11 @@ fun LocationScreen(isDarkMode: Boolean) {
                             value = bookmarkQuery,
                             onValueChange = { bookmarkQuery = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Filter saved places") },
+                            label = { Text(stringResource(R.string.filter_saved_places)) },
                             singleLine = true,
                             trailingIcon = {
                                 if (bookmarkQuery.isNotBlank()) {
-                                    TextButton(onClick = { bookmarkQuery = "" }) { Text("Clear") }
+                                    TextButton(onClick = { bookmarkQuery = "" }) { Text(stringResource(R.string.clear)) }
                                 }
                             }
                         )
@@ -1316,7 +1360,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 FilterChip(
                                     selected = bookmarkCategory == "all",
                                     onClick = { bookmarkCategory = "all" },
-                                    label = { Text("All") }
+                                    label = { Text(stringResource(R.string.category_all)) }
                                 )
                                 bookmarkCategories.forEach { category ->
                                     FilterChip(
@@ -1329,15 +1373,19 @@ fun LocationScreen(isDarkMode: Boolean) {
                         }
                         if (visibleBookmarks.isEmpty()) {
                             EmptyStateCard(
-                                title = if (bookmarkQuery.isBlank() && bookmarkCategory == "all") "No saved places" else "No matches",
+                                title = if (bookmarkQuery.isBlank() && bookmarkCategory == "all") {
+                                    stringResource(R.string.no_saved_places)
+                                } else {
+                                    stringResource(R.string.no_matches)
+                                },
                                 message = when {
                                     bookmarkQuery.isBlank() ->
-                                        "No bookmarks saved yet. Tap the bookmark icon on a place to save it here."
-                                    bookmarkCategory == "all" -> "No saved places match your filter."
-                                    else -> "No saved places match category \"$bookmarkCategory\"."
+                                        stringResource(R.string.no_bookmarks_hint)
+                                    bookmarkCategory == "all" -> stringResource(R.string.no_places_match_filter)
+                                    else -> stringResource(R.string.no_places_match_category, bookmarkCategory)
                                 },
                                 icon = Icons.Filled.BookmarkBorder,
-                                contentDescription = "No matching bookmarks"
+                                contentDescription = stringResource(R.string.no_matching_bookmarks)
                             )
                         } else {
                             visibleBookmarks.forEach { bookmark ->
@@ -1358,7 +1406,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                         val coords = "${String.format(Locale.US, "%.6f", bookmark.latitude)}, ${String.format(Locale.US, "%.6f", bookmark.longitude)}"
                                         val clip = ClipData.newPlainText("Coordinates", coords)
                                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-                                        Toast.makeText(context, "Copied coordinates", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.copied_coordinates), Toast.LENGTH_SHORT).show()
                                     },
                                     onShare = {
                                         val shareText = buildString {
@@ -1370,7 +1418,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                             type = "text/plain"
                                             putExtra(Intent.EXTRA_TEXT, shareText)
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Share bookmark"))
+                                        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_bookmark)))
                                     },
                                     onDelete = {
                                         scope.launch {
@@ -1479,7 +1527,7 @@ private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
                 onClick = onRetry,
                 modifier = Modifier.align(Alignment.End)
             ) {
-                Text("Retry")
+                Text(stringResource(R.string.retry))
             }
         }
     }
@@ -1682,23 +1730,36 @@ private fun BookmarkRow(
     ) {
         Icon(
             imageVector = if (bookmark.category != null) poiIconFor(bookmark.category) else Icons.Filled.Place,
-            contentDescription = "Category ${bookmark.category ?: "Place"}",
+            contentDescription = stringResource(
+                R.string.category_label,
+                bookmark.category ?: stringResource(R.string.category_placeholder)
+            ),
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.primary
         )
+        // Built in the composable context because a plain `semantics {}`
+        // block cannot call stringResource.
+        val bookmarkA11y = stringResource(
+            R.string.bookmark_a11y_prefix,
+            bookmark.name ?: stringResource(R.string.unnamed_place)
+        ) +
+            (bookmark.category?.let { stringResource(R.string.category_a11y, it) } ?: "") +
+            (origin?.let { (oLat, oLon) ->
+                bookmarkDistanceAndBearing(oLat, oLon, bookmark)?.let { (d, b) ->
+                    stringResource(
+                        R.string.distance_bearing_a11y,
+                        formatDistance(d, distanceUnit, Locale.US),
+                        compassDirection(b)
+                    )
+                } ?: ""
+            } ?: "")
         Column(
-            modifier = Modifier.weight(1f).semantics { 
-                contentDescription = "Bookmark: ${bookmark.name ?: "Unnamed place"}. " +
-                    (bookmark.category?.let { "Category $it. " } ?: "") +
-                    (origin?.let { (oLat, oLon) -> 
-                        bookmarkDistanceAndBearing(oLat, oLon, bookmark)?.let { (d, b) -> 
-                            "${formatDistance(d, distanceUnit, Locale.US)} away, bearing ${compassDirection(b)}." 
-                        } ?: "" 
-                    } ?: "")
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = bookmarkA11y
             }
         ) {
             Text(
-                text = bookmark.name ?: "Unnamed place",
+                text = bookmark.name ?: stringResource(R.string.unnamed_place),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -1711,7 +1772,11 @@ private fun BookmarkRow(
             origin?.let { (originLat, originLon) ->
                 bookmarkDistanceAndBearing(originLat, originLon, bookmark)?.let { (distance, bearing) ->
                     Text(
-                        text = "${formatDistance(distance, distanceUnit, Locale.US)} away • ${compassDirection(bearing)}",
+                        text = stringResource(
+                            R.string.away_bearing,
+                            formatDistance(distance, distanceUnit, Locale.US),
+                            compassDirection(bearing)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1719,13 +1784,13 @@ private fun BookmarkRow(
             }
         }
         IconButton(onClick = onCopyCoordinates, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy coordinates", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy_coordinates), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
         IconButton(onClick = onShare, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
-            Icon(Icons.Filled.Share, contentDescription = "Share bookmark", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share_bookmark), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
         IconButton(onClick = onDelete, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
-            Icon(Icons.Filled.Delete, contentDescription = "Delete bookmark", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_bookmark), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -1736,7 +1801,7 @@ private fun DistanceUnitToggle(selected: DistanceUnit, onSelect: (DistanceUnit) 
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Distances", style = MaterialTheme.typography.labelSmall,
+        Text(stringResource(R.string.distances_label), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.width(8.dp))
         Row(modifier = Modifier.width(150.dp)) {
@@ -1750,7 +1815,7 @@ private fun DistanceUnitToggle(selected: DistanceUnit, onSelect: (DistanceUnit) 
                     )
                 } else ButtonDefaults.buttonColors()
             ) {
-                Text("Metric")
+                Text(stringResource(R.string.metric))
             }
             Spacer(modifier = Modifier.width(4.dp))
             Button(
@@ -1763,7 +1828,7 @@ private fun DistanceUnitToggle(selected: DistanceUnit, onSelect: (DistanceUnit) 
                     )
                 } else ButtonDefaults.buttonColors()
             ) {
-                Text("Imperial")
+                Text(stringResource(R.string.imperial))
             }
         }
     }
@@ -1786,11 +1851,12 @@ private fun PoiRow(
     /** Opens the POI's website; present only when the POI carries a website tag. */
     onOpenWebsite: (() -> Unit)? = null
 ) {
+    val rowA11y = stringResource(R.string.open_details_for, poi.name)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onDetailsClick)
-            .semantics { contentDescription = "Open details for ${poi.name}" },
+            .semantics { contentDescription = rowA11y },
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -1800,7 +1866,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = poiIconFor(poi.category),
-                    contentDescription = "Category ${poi.category}",
+                    contentDescription = stringResource(R.string.category_label, poi.category),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1859,7 +1925,7 @@ private fun PoiRow(
                             modifier = Modifier.height(24.dp)
                         ) {
                             Text(
-                                "OSM source",
+                                stringResource(R.string.osm_source),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -1872,7 +1938,7 @@ private fun PoiRow(
                             modifier = Modifier.height(24.dp)
                         ) {
                             Text(
-                                "Website",
+                                stringResource(R.string.website),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -1897,7 +1963,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Place,
-                    contentDescription = "Focus on map",
+                    contentDescription = stringResource(R.string.focus_on_map),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1908,7 +1974,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.OpenInNew,
-                    contentDescription = "Open in external maps",
+                    contentDescription = stringResource(R.string.open_in_external_maps),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1919,7 +1985,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.BookmarkBorder,
-                    contentDescription = "Bookmark ${poi.name}",
+                    contentDescription = stringResource(R.string.bookmark_desc, poi.name),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1930,7 +1996,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = "Copy coordinates",
+                    contentDescription = stringResource(R.string.copy_coordinates),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1941,7 +2007,7 @@ private fun PoiRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Share,
-                    contentDescription = "Share ${poi.name}",
+                    contentDescription = stringResource(R.string.share_desc, poi.name),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -1958,6 +2024,8 @@ private fun PoiDetailBottomSheet(
     onDismiss: () -> Unit,
     onFocusOnMap: () -> Unit,
     onOpenInMaps: () -> Unit,
+    /** Opens turn-by-turn directions to this POI (Google Maps app, OSM fallback). */
+    onDirections: () -> Unit,
     onCopyCoordinates: () -> Unit,
     onSharePoi: () -> Unit,
     onBookmarkPoi: () -> Unit,
@@ -1998,7 +2066,7 @@ private fun PoiDetailBottomSheet(
                 IconButton(onClick = onFocusOnMap, modifier = Modifier.size(MIN_TOUCH_TARGET)) {
                     Icon(
                         imageVector = Icons.Filled.Place,
-                        contentDescription = "Focus ${poi.name} on the map",
+                        contentDescription = stringResource(R.string.focus_on_map_desc, poi.name),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -2007,7 +2075,9 @@ private fun PoiDetailBottomSheet(
 
             origin?.let { (originLat, originLon) ->
                 Text(
-                    text = "${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away • ${
+                    text = stringResource(
+                        R.string.away_bearing,
+                        formatDistance(poi.distanceMeters, distanceUnit, Locale.US),
                         compassDirection(
                             bearingDegrees(
                                 originLat,
@@ -2016,7 +2086,7 @@ private fun PoiDetailBottomSheet(
                                 poi.longitude
                             )
                         )
-                    }",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -2024,7 +2094,7 @@ private fun PoiDetailBottomSheet(
 
             formatPoiRating(poi)?.let { ratingLabel ->
                 Text(
-                    text = "Rating: $ratingLabel",
+                    text = stringResource(R.string.rating_label, ratingLabel),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -2060,12 +2130,12 @@ private fun PoiDetailBottomSheet(
                 ) {
                     onOpenWebsite?.let {
                         OutlinedButton(onClick = it, modifier = Modifier.height(40.dp)) {
-                            Text("Open website")
+                            Text(stringResource(R.string.open_website))
                         }
                     }
                     onOpenOsmSource?.let {
                         OutlinedButton(onClick = it, modifier = Modifier.height(40.dp)) {
-                            Text("OSM source")
+                            Text(stringResource(R.string.osm_source))
                         }
                     }
                 }
@@ -2081,27 +2151,32 @@ private fun PoiDetailBottomSheet(
                 OutlinedButton(onClick = onFocusOnMap, modifier = Modifier.height(40.dp)) {
                     Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Focus", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.focus_button), style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(onClick = onOpenInMaps, modifier = Modifier.height(40.dp)) {
                     Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Maps", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.maps_button), style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(onClick = onDirections, modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.directions_button), style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(onClick = onBookmarkPoi, modifier = Modifier.height(40.dp)) {
                     Icon(Icons.Filled.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Bookmark", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.bookmark_button), style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(onClick = onCopyCoordinates, modifier = Modifier.height(40.dp)) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Copy", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.copy_button), style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(onClick = onSharePoi, modifier = Modifier.height(40.dp)) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.share_button), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
