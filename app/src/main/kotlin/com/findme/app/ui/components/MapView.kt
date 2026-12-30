@@ -26,9 +26,6 @@ import com.findme.app.R
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.baseZoomForRadius
-import com.findme.app.data.escapeForHtml
-import com.findme.app.data.escapeForJsString
-import java.util.Locale
 
 enum class MapStyle(val label: String) {
     AUTO("Auto"),
@@ -78,11 +75,11 @@ fun MapView(
                             super.onReceivedError(view, request, error)
                             val url = request?.url?.toString().orEmpty()
                             if (url.contains("favicon.ico")) return
-                            errorMessage = if (request?.isForMainFrame == true) {
-                                context.getString(R.string.map_failed_to_load, error?.description ?: "unknown error")
-                            } else {
-                                context.getString(R.string.map_resource_load_failed)
-                            }
+                            // Tile sub-resource failures (no connectivity for a tile,
+                            // transient CDN hiccups) must not pin a permanent banner
+                            // over the map — Leaflet's own tileerror path handles them.
+                            if (request?.isForMainFrame != true) return
+                            errorMessage = context.getString(R.string.map_failed_to_load, error?.description ?: "unknown error")
                         }
 
                         override fun onReceivedHttpError(
@@ -385,23 +382,8 @@ private fun generateMapHtml(
  * The previous single-pass escape mixed the layers up, so a name like
  * `O'Brien & Sons` rendered its entities verbatim in the marker tooltip.
  */
-private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
-    if (pois.isEmpty()) return ""
-    return pois.joinToString("\n") { poi ->
-        val lat = poi.latitude
-        val lon = poi.longitude
-        val ratingHtml = poi.rating?.let { r ->
-            val count = poi.reviewCount ?: 0
-            "<br/>${"★ " + String.format(Locale.US, "%.1f", r)}${(if (count > 0) " ($count)" else "")}"
-        } ?: ""
-        val osmLinkHtml = poi.osmUrl?.let { url ->
-            "<br/><a href=\"$url\" target=\"_blank\" style=\"color:#72e0c1; text-decoration:none;\">OSM source</a>"
-        } ?: ""
-        val popupHtml = "<strong>${poi.name}</strong><br/>${poi.category}$ratingHtml<br/>$lat, $lon$osmLinkHtml"
-        "L.marker([$lat, $lon], { title: '${escapeForJsString(poi.name)}' }).addTo(map)" +
-            ".bindPopup('${escapeForJsString(escapeForHtml(popupHtml))}');"
-    }
-}
+private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String =
+    com.findme.app.data.buildPoiMarkersJs(pois)
 
 private fun openInBrowser(context: Context, lat: Double, lon: Double) {
     val uri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")

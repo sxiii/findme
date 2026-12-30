@@ -20,6 +20,7 @@ import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatPoiRating
 import com.findme.app.data.poiDetailRows
 import com.findme.app.data.baseZoomForRadius
+import com.findme.app.data.parsePhotoUrls
 
 class LocationDataTest {
 
@@ -523,5 +524,90 @@ class LocationDataTest {
             assertTrue("Zoom must never increase as radius grows at $radius", zoom <= previous)
             previous = zoom
         }
+    }
+
+    @Test
+    fun nearbyPoi_photos_defaultsToEmpty() {
+        val poi = NearbyPoi(name = "No Photos", category = "cafe", latitude = 1.0, longitude = 2.0)
+        assertTrue(poi.photos.isEmpty())
+    }
+
+    @Test
+    fun parsePhotoUrls_ordersPrimaryImageThenNumericSuffixes() {
+        // OSM convention: `image` is the primary photo, `image:2` the second, …
+        val urls = parsePhotoUrls(
+            mapOf(
+                "image" to "https://example.com/primary.jpg",
+                "image:2" to "https://example.com/third.jpg",
+                "image:1" to "https://example.com/second.jpg"
+            )
+        )
+        assertEquals(
+            listOf(
+                "https://example.com/primary.jpg",
+                "https://example.com/second.jpg",
+                "https://example.com/third.jpg"
+            ),
+            urls
+        )
+    }
+
+    @Test
+    fun parsePhotoUrls_dropsNonHttpValuesAndDuplicates() {
+        // `image=Q12345` is a Wikidata reference, not a fetchable URL — drop it.
+        val urls = parsePhotoUrls(
+            mapOf(
+                "image" to "https://example.com/a.jpg",
+                "image:2" to "Q12345",
+                "image:3" to "https://example.com/a.jpg",
+                "photo" to "https://example.com/d.jpg"
+            )
+        )
+        assertEquals(
+            listOf("https://example.com/a.jpg", "https://example.com/d.jpg"),
+            urls
+        )
+    }
+
+    @Test
+    fun parsePhotoUrls_imageKeysRankBeforeLegacyPhotoKeys() {
+        val urls = parsePhotoUrls(
+            mapOf(
+                "photo" to "https://example.com/legacy.jpg",
+                "image:1" to "https://example.com/modern.jpg"
+            )
+        )
+        assertEquals(
+            listOf("https://example.com/modern.jpg", "https://example.com/legacy.jpg"),
+            urls
+        )
+    }
+
+    @Test
+    fun parsePhotoUrls_capsAtLimit() {
+        val urls = parsePhotoUrls(
+            mapOf(
+                "image" to "https://example.com/a.jpg",
+                "image:1" to "https://example.com/b.jpg",
+                "image:2" to "https://example.com/c.jpg",
+                "image:3" to "https://example.com/d.jpg",
+                "image:4" to "https://example.com/e.jpg",
+                "image:5" to "https://example.com/f.jpg"
+            )
+        )
+        assertEquals(4, urls.size)
+        assertEquals(listOf("https://example.com/a.jpg", "https://example.com/b.jpg"), urls.take(2))
+    }
+
+    @Test
+    fun parsePhotoUrls_caseInsensitiveKeys() {
+        val urls = parsePhotoUrls(mapOf("Image" to "https://example.com/upper.jpg"))
+        assertEquals(listOf("https://example.com/upper.jpg"), urls)
+    }
+
+    @Test
+    fun parsePhotoUrls_noPhotoTags_returnsEmpty() {
+        val urls = parsePhotoUrls(mapOf("amenity" to "cafe", "cuisine" to "italian"))
+        assertEquals(emptyList<String>(), urls)
     }
 }

@@ -228,7 +228,8 @@ class LocationRepository {
                     website = elem.tags["website"]?.takeIf { it.isNotBlank() }
                         ?: elem.tags["contact:website"]?.takeIf { it.isNotBlank() },
                     wheelchair = elem.tags["wheelchair"]?.takeIf { it.isNotBlank() },
-                    cuisine = elem.tags["cuisine"]?.takeIf { it.isNotBlank() }
+                    cuisine = elem.tags["cuisine"]?.takeIf { it.isNotBlank() },
+                    photos = parsePhotoUrls(elem.tags)
                 )
             }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
                 .sortedBy { it.distanceMeters }

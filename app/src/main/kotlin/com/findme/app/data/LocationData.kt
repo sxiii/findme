@@ -87,8 +87,41 @@ data class NearbyPoi(
     /** Wheelchair accessibility tag; null when not specified, "yes"/"no"/"limited" when set. */
     val wheelchair: String? = null,
     /** Cuisine type(s) for food establishments; null when not specified. */
-    val cuisine: String? = null
+    val cuisine: String? = null,
+    /** Fetchable photo URLs (OSM `image`/`image:N`/`photo` tags), primary first; empty when none. */
+    val photos: List<String> = emptyList()
 )
+
+/**
+ * Extracts fetchable photo URLs from OSM tags, primary first.
+ *
+ * Key precedence: `image` (primary), then `image:1`…`image:N` in numeric
+ * order, then the legacy `photo` tag. Wikidata refs (`Q12345`) and other
+ * non-http(s) values are dropped — only direct image URLs can be rendered
+ * by the detail sheet. Duplicates are removed while preserving order; at
+ * most [limit] URLs are returned.
+ */
+fun parsePhotoUrls(tags: Map<String, String>, limit: Int = 4): List<String> {
+    data class Ranked(val order: Int, val url: String)
+
+    val candidates = tags.entries.mapNotNull { (rawKey, value) ->
+        val key = rawKey.lowercase(Locale.US)
+        val trimmed = value.trim()
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return@mapNotNull null
+        val rank = when {
+            key == "image" -> 0
+            key.startsWith("image:") -> 1
+            key == "photo" -> 2
+            else -> return@mapNotNull null
+        }
+        val suffix = key.removePrefix("image:").toIntOrNull() ?: 0
+        Ranked(rank * 1_000 + suffix, trimmed)
+    }.sortedWith(compareBy({ it.order }, { it.url }))
+
+    return candidates.map { it.url }
+        .distinct()
+        .take(limit.coerceAtLeast(0))
+}
 
 /** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
 data class NearbyFetchResult(

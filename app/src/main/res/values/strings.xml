@@ -170,4 +170,10 @@
     <string name="bookmark_place">Bookmark place</string>
     <string name="delete_bookmark">Delete bookmark</string>
     <string name="tab_a11y">%1$s tab</string>
+
+    <!-- POI detail sheet: photos & bookmark state -->
+    <string name="poi_photos_section">Photos</string>
+    <string name="photo_alt">Photo of %1$s</string>
+    <string name="open_photo">Open photo</string>
+    <string name="bookmark_already_desc">Already bookmarked: %1$s</string>
 </resources>
