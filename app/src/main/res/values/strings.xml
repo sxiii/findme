@@ -3,7 +3,7 @@
     <string name="app_name">Find Me</string>
     <string name="request_location">Request Location</string>
     <string name="location_requested">Location Requested</string>
-    <string name="loading">Loading...</string>
+    <string name="loading">Loading…</string>
     <string name="error">Error</string>
     <string name="retry">Retry</string>
     <string name="place_info">Place Information</string>
@@ -13,10 +13,161 @@
     <string name="map">Map</string>
     <string name="dark_mode">Dark Mode</string>
     <string name="permission_required">Location permission required</string>
-    <string name="permission_required_desc">Grant location permission to find what\u2019s around you.</string>
+    <string name="permission_required_desc">Grant location permission to find what’s around you.</string>
     <string name="grant_permission">Grant Location Permission</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied to clipboard</string>
     <string name="dms_format">DMS</string>
     <string name="dd_format">Decimal</string>
+
+    <!-- Tabs -->
+    <string name="tab_location_map">Location &amp; Map</string>
+    <string name="tab_geohack">GeoHack DB</string>
+    <string name="tab_saved">Saved</string>
+
+    <!-- Location tab: GPS -->
+    <string name="get_gps_location">Get GPS Location</string>
+    <string name="locating">Locating…</string>
+    <string name="get_gps_location_desc">Get GPS location</string>
+    <string name="gps_unavailable_toast">GPS unavailable — showing New York City as a demo location.</string>
+    <string name="location_permission_denied">Location permission denied. Enable it in Settings or search coordinates manually.</string>
+
+    <!-- Location tab: place search -->
+    <string name="search_by_place_name">Search by place name</string>
+    <string name="place_or_address">Place or address</string>
+    <string name="place_example">e.g. Times Square</string>
+    <string name="search_place">Search Place</string>
+    <string name="suggestions">Suggestions</string>
+    <string name="unknown_place">Unknown place</string>
+    <string name="search_suggestion">Search %1$s</string>
+    <string name="place_search_too_short">Enter at least 3 characters to search by place name.</string>
+    <string name="place_search_failed">Place search failed</string>
+
+    <!-- Location tab: coordinates -->
+    <string name="or_search_custom_coordinates">Or search custom coordinates</string>
+    <string name="lat_label">Lat</string>
+    <string name="lon_label">Lon</string>
+    <string name="search_coordinates_load_pois">Search Coordinates &amp; Load POIs</string>
+
+    <!-- Location tab: recent searches -->
+    <string name="recent_searches">Recent Searches</string>
+    <string name="clear_all">Clear All</string>
+    <string name="clear_recent_searches">Clear all recent searches</string>
+
+    <!-- Errors -->
+    <string name="place_lookup_error">Place lookup error</string>
+    <string name="nearby_pois_error">Nearby POIs error</string>
+    <string name="failed_to_load_nearby">Failed to load nearby places</string>
+    <string name="failed_to_lookup_place">Failed to look up this place</string>
+    <string name="failed_to_fetch_geohack">Failed to fetch GeoHack DB</string>
+
+    <!-- Nearby POIs card -->
+    <string name="nearby_objects_title">Nearby Objects &amp; POIs (OpenStreetMap)</string>
+    <string name="refresh_nearby">Refresh nearby places</string>
+    <string name="cached_results_banner">Showing cached results — Overpass unreachable</string>
+    <string name="no_nearby_places_found">No nearby places found</string>
+    <string name="no_nearby_places_hint">Try widening the radius or switching the category filter.</string>
+
+    <!-- Units / sort / category chips -->
+    <string name="distances_label">Distances</string>
+    <string name="metric">Metric</string>
+    <string name="imperial">Imperial</string>
+    <string name="sort_label">Sort</string>
+    <string name="sort_by_distance">By distance</string>
+    <string name="sort_by_name">By name</string>
+    <string name="sort_by_rating">By rating</string>
+    <string name="category_all">All</string>
+    <string name="category_food">Food</string>
+    <string name="category_transit">Transit</string>
+    <string name="category_pharmacy">Pharmacy</string>
+    <string name="category_grocery">Grocery</string>
+    <string name="category_hospital">Hospital</string>
+    <string name="category_parking">Parking</string>
+    <string name="category_atm">ATM</string>
+    <string name="category_leisure">Leisure</string>
+    <string name="radius_km">%1$d km</string>
+    <string name="radius_m">%1$d m</string>
+
+    <!-- POI rows and detail sheet -->
+    <string name="open_details_for">Open details for %1$s</string>
+    <string name="category_label">Category %1$s</string>
+    <string name="category_placeholder">Place</string>
+    <string name="focus_on_map">Focus on map</string>
+    <string name="open_in_external_maps">Open in external maps</string>
+    <string name="bookmark_desc">Bookmark %1$s</string>
+    <string name="copy_coordinates">Copy coordinates</string>
+    <string name="share_desc">Share %1$s</string>
+    <string name="osm_source">OSM source</string>
+    <string name="website">Website</string>
+    <string name="rating_label">Rating: %1$s</string>
+    <string name="away_bearing">%1$s away • %2$s</string>
+    <string name="focus_on_map_desc">Focus %1$s on the map</string>
+    <string name="open_website">Open website</string>
+    <string name="focus_button">Focus</string>
+    <string name="maps_button">Maps</string>
+    <string name="bookmark_button">Bookmark</string>
+    <string name="copy_button">Copy</string>
+    <string name="share_button">Share</string>
+    <string name="directions_button">Directions</string>
+    <string name="copied_coordinates">Copied coordinates</string>
+    <string name="share_poi_title">Share %1$s</string>
+    <string name="bookmarked">Bookmarked %1$s</string>
+    <string name="already_bookmarked">Already bookmarked: %1$s</string>
+
+    <!-- GeoHack tab -->
+    <string name="geohack_title">GeoHack DB Coordinate Query</string>
+    <string name="latitude_label">Latitude</string>
+    <string name="longitude_label">Longitude</string>
+    <string name="querying_geohack">Querying GeoHack DB…</string>
+    <string name="fetch_geohack">Fetch GeoHack DB</string>
+    <string name="geohack_empty_hint">Tap \'Fetch GeoHack DB\' above to load map links.</string>
+    <string name="geohack_providers_count">GeoHack DB (%1$d Providers)</string>
+
+    <!-- Saved tab -->
+    <string name="no_saved_places_yet">No saved places yet</string>
+    <string name="no_saved_places_yet_hint">Bookmark a place from the Location tab by tapping the bookmark icon. Saved places will appear here.</string>
+    <string name="no_saved_places">No saved places</string>
+    <string name="search_a_place">Search a place</string>
+    <string name="saved_places_count">Saved Places (%1$d/%2$d)</string>
+    <string name="filter_saved_places">Filter saved places</string>
+    <string name="clear">Clear</string>
+    <string name="no_matches">No matches</string>
+    <string name="no_bookmarks_hint">No bookmarks saved yet. Tap the bookmark icon on a place to save it here.</string>
+    <string name="no_places_match_filter">No saved places match your filter.</string>
+    <string name="no_places_match_category">No saved places match category "%1$s".</string>
+    <string name="share_bookmark">Share bookmark</string>
+
+    <!-- Bookmarks accessibility -->
+    <string name="unnamed_place">Unnamed place</string>
+    <string name="bookmark_a11y_prefix">Bookmark: %1$s. </string>
+    <string name="category_a11y">Category %1$s. </string>
+    <string name="distance_bearing_a11y">%1$s away, bearing %2$s. </string>
+    <string name="no_matching_bookmarks">No matching bookmarks</string>
+
+    <!-- PlaceCard -->
+    <string name="source_label">Source</string>
+    <string name="source_summary">OpenStreetMap / Nominatim</string>
+    <string name="decimal_coordinates">Decimal coordinates</string>
+    <string name="dms_coordinates">DMS coordinates</string>
+    <string name="share_place">Share place</string>
+    <string name="copied_source">Copied source</string>
+    <string name="copied_description">Copied description</string>
+    <string name="copied_address">Copied address</string>
+    <string name="copied_decimal_coordinates">Copied decimal coordinates</string>
+    <string name="copied_dms_coordinates">Copied DMS coordinates</string>
+    <string name="bookmarked_short">Bookmarked</string>
+    <string name="already_bookmarked_short">Already bookmarked</string>
+    <string name="share_map_view">Share map view</string>
+    <string name="copy_label">Copy %1$s</string>
+
+    <!-- Map view -->
+    <string name="map_failed_to_load">Map failed to load: %1$s</string>
+    <string name="map_resource_load_failed">A map resource could not be loaded.</string>
+    <string name="map_tiles_http_error">Map tiles returned HTTP %1$d. Check your connection.</string>
+    <string name="map_rendering_warning">Map rendering warning. Try another map style.</string>
+    <string name="map_style_desc">Map style: %1$s</string>
+    <string name="open_in_maps">Open in Maps</string>
+    <string name="bookmark_place">Bookmark place</string>
+    <string name="delete_bookmark">Delete bookmark</string>
+    <string name="tab_a11y">%1$s tab</string>
 </resources>
