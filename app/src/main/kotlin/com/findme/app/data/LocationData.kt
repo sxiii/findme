@@ -90,10 +90,21 @@ data class NearbyPoi(
     val cuisine: String? = null
 )
 
-/** Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a snapshot was reused. */
+/**
+ * Result of a nearby-POI fetch; [fromCache] is true when Overpass failed and a
+ * snapshot was reused.
+ *
+ * [totalMatches] is the number of distinct category-matching POIs the fetch
+ * found before the display cap, so the UI can show a "top N of M" truncation
+ * hint; null when the count is unknown (e.g. a persisted snapshot replay).
+ * [cachedAt] is the snapshot creation time (epoch millis) when [fromCache]
+ * is true, so the UI can render the cache age; null for fresh fetches.
+ */
 data class NearbyFetchResult(
     val pois: List<NearbyPoi>,
-    val fromCache: Boolean = false
+    val fromCache: Boolean = false,
+    val totalMatches: Int? = null,
+    val cachedAt: Long? = null
 )
 
 /** Persisted last-successful nearby list for offline / Overpass-outage fallback. */
@@ -177,6 +188,17 @@ fun dms(coordinate: Double, isLatitude: Boolean): String {
     return String.format(Locale.US, "%d° %d' %d\" %s", degrees, minutes, seconds, hemisphere)
 }
 
+/** Default age threshold (120 seconds) above which a cached GPS fix is considered stale. */
+const val GPS_FIX_STALE_MS = 120_000L
+
+/**
+ * Returns true when a cached GPS fix age exceeds [thresholdMs].
+ * Small or negative ages (clock skew) are treated as fresh.
+ */
+fun isFixStale(ageMs: Long, thresholdMs: Long = GPS_FIX_STALE_MS): Boolean {
+    return ageMs > thresholdMs
+}
+
 enum class CoordinateFormat { DECIMAL, DMS }
 
 /** Format a lat/lon pair as decimal or DMS string. */
@@ -237,6 +259,25 @@ fun sortNearbyPois(pois: List<NearbyPoi>, sortBy: String): List<NearbyPoi> =
 fun formatPoiRating(poi: NearbyPoi): String? = poi.rating?.let { rating ->
     val count = poi.reviewCount?.let { " ($it)" } ?: ""
     "★ ${String.format(Locale.US, "%.1f", rating)}$count"
+}
+
+/**
+ * Human-readable relative age of a cached nearby snapshot, e.g. "just now",
+ * "12 min ago", "3 h ago", "2 d ago".
+ *
+ * Non-positive ages (clock skew) render as "just now". The function is pure
+ * and unit-testable: pass [nowMs] explicitly in tests.
+ */
+fun formatSnapshotAge(cachedAtMs: Long, nowMs: Long): String {
+    val ageMs = nowMs - cachedAtMs
+    if (ageMs <= 0L) return "just now"
+    val minutes = ageMs / 60_000L
+    return when {
+        minutes < 1L -> "just now"
+        minutes < 60L -> String.format(Locale.US, "%d min ago", minutes)
+        (minutes / 60L) < 24L -> String.format(Locale.US, "%d h ago", minutes / 60L)
+        else -> String.format(Locale.US, "%d d ago", minutes / (60L * 24L))
+    }
 }
 
 /**

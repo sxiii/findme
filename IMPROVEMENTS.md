@@ -107,3 +107,25 @@
 ## Features added (2026-12-30 run)
 - [x] **POI "Directions" action**: the POI detail bottom sheet gains a Directions button (Focus / Maps / **Directions** / Bookmark / Copy / Share). It prefers the Google Maps app via a `dir` deep link (`googleMapsDirectionsUrl`, origin = current location when known) and falls back to the OSM directions page in a browser (`poiDirectionsUrl`). Both URL builders are pure and unit-tested (`DirectionsTest`).
 - [x] **i18n string extraction**: `strings.xml` went from a 22-string stub to ~120 strings; `LocationScreen`, `PlaceCard`, and `MapView` now use `stringResource` / `Context.getString` for all visible text and accessibility labels (see "i18n leftovers" above for what intentionally stays English).
+
+## Bugs fixed (2026-12-31 run)
+- [x] **WIP didn't compile**: the 2026-12-30 run's uncommitted GPS work used `isFixStale` in `LocationScreen.kt` without importing it (the stale test XML from a pre-WIP build masked the failure). `import com.findme.app.data.isFixStale` added; `compileDebugKotlin` verified green.
+- [x] **MapView `update` reload path dropped `distanceUnit`**: the AndroidView factory honored the user's metric/imperial choice, but the `update` lambda's `generateMapHtml` call omitted the parameter, so any reload (Retry press, recomposition with changed POIs) regenerated POI popup distances with the default metric unit. Both paths now pass it.
+- [x] **Stale last-known GPS fix discarded into the NYC demo fallback**: `awaitLocationUpdate`'s stale-fix branch fell through to the demo location when the fresh acquisition failed, contradicting its own comment ("the stale fix is kept as a fallback"). The function now returns `LocationResolution` with a `LocationFallback` enum (`NONE` / `STALE_LAST_FIX` / `DEMO_LOCATION`): a stale-but-real last fix is reused (toast "may be outdated", still persisted as last location); NYC is used only when no last fix exists at all.
+
+## Features added (2026-12-31 run)
+- [x] **Fresh GPS acquisition with stale-fallback** (completes the prior run's uncommitted WIP): last-known fix is checked against `GPS_FIX_STALE_MS` (120 s) via `isFixStale` before being trusted; a fresh high-accuracy `requestLocationUpdates` attempt runs when the cached fix is stale or absent; the stale fix is the last real-position fallback before the demo location. Covered by 4 `isFixStale` unit tests.
+- [x] **POI popup hours + distance on the map**: `buildPoiMarkersJs` now adds an opening-hours line (`🕒 …`) and a unit-aware distance line (`1.2 km away` / `3800 ft away`) to each POI's Leaflet popup, and `LocationScreen` passes its persisted `distanceUnit` through.
+- [x] **Search-radius circle on the map**: the generated Leaflet HTML draws a dashed `L.circle` (radius = `nearbyRadiusMeters`) around the searched center, tying the radius chips, POI markers, and the map view to the same ground area.
+- [x] **Results-truncation indicator**: `NearbyFetchResult` gained `totalMatches` (distinct category-matching POIs before the 20-item cap) and `cachedAt` (snapshot timestamp for cache hits). The nearby card shows "42 places" normally and "Showing top 20 of 87 places" when truncated.
+- [x] **Cached-results age**: the "Showing cached results" banner now renders `formatSnapshotAge(snapshot.cachedAt, now)` — "from 12 min ago" / "from 3 h ago" / "from 2 d ago" — so users know how old offline results are. `formatSnapshotAge` is pure and covered by 5 new `LocationDataTest` cases.
+
+## Backlog (2026-12-31 update)
+Still open (see "Suggested next improvements" above for details):
+- POI photos (needs an image-loading dependency such as Coil; OSM `image`/`photo` tags or Wikimedia thumbnails).
+- i18n leftovers (share payloads, `poiDetailRows` labels, generated Leaflet HTML/JS — "away", "OSM source", "Location:" in popups).
+- Compose UI tests for `PoiRow` / `PoiDetailBottomSheet`.
+- Split `LocationScreen.kt` (~2200 lines, all three tabs in one composable).
+New:
+- Cosmetic: `generateMapHtml` hardcodes a dark `#121212` map background even for light `Standard`/`Topo` styles (dark placeholder visible while light tiles load).
+- Doc drift: `FUNCTIONS.md`'s MapStyle line still describes Dark as "inverted dark tiles" though it now uses native CartoDB `dark_all`.

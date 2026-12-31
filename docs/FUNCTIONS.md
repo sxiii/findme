@@ -40,13 +40,15 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** Compose UI.
 **Errors:** None.
 
-### MapView(latitude: Double, longitude: Double, isDarkMode: Boolean, modifier: Modifier, nearbyPois, focusCoordinates, initialMapStyle, onMapStyleChange, onShareMap)
+### MapView(latitude: Double, longitude: Double, isDarkMode: Boolean, modifier: Modifier, nearbyPois, focusCoordinates, initialMapStyle, onMapStyleChange, onShareMap, distanceUnit)
 **Purpose:** Embedded Leaflet map in an Android WebView, centered on the given coordinates, with a marker, optional nearby POI markers, style switcher, an "Open in Maps" FAB, and a "Share map view" button.
-**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional nearbyPois, optional focusCoordinates, optional initialMapStyle (Auto/Standard/Dark/Topo), optional `onMapStyleChange: (MapStyle) -> Unit` so the parent can persist style changes made via the in-map Layers button, optional `onShareMap: () -> Unit` invoked when the user taps the share button to share the current map view (coordinates + OpenStreetMap link).
+**Inputs:** latitude (-90..90), longitude (-180..180), isDarkMode, modifier, optional nearbyPois, optional focusCoordinates, optional initialMapStyle (Auto/Standard/Dark/Topo), optional `onMapStyleChange: (MapStyle) -> Unit` so the parent can persist style changes made via the in-map Layers button, optional `onShareMap: () -> Unit` invoked when the user taps the share button to share the current map view (coordinates + OpenStreetMap link), optional `distanceUnit: DistanceUnit` (default METRIC) used to format the distance shown in POI popups.
 **Outputs:** Compose UI.
 **Errors:** WebView load errors are caught and shown as a bottom error banner; tile load errors are logged to console. Since the 2026-12-30 fix, only hard main-frame failures pin the banner — tile sub-resource 4xx (a tile provider with no data for an area/zoom) no longer permanently clutters the map.
 **Marker escaping:** POI marker titles are JS-string-escaped only (`escapeForJsString`), while popup HTML is HTML-escaped first, then JS-string-escaped (`escapeForJsString(escapeForHtml(...))`). Feeding HTML entities to the `title` attribute would render `&amp;` literally in the tooltip.
 **Side effects:** Loads remote Leaflet CSS/JS from cdnjs; OpenStreetMap tiles from tile.openstreetmap.org; invokes `onMapStyleChange` when the user cycles Auto/Standard/Dark/Topo.
+**Radius circle:** the generated HTML also draws a dashed `L.circle` around the searched center with `radius = nearbyRadiusMeters` so the radius chips, POI markers, and map view read against the same ground area.
+**Unit consistency:** `distanceUnit` is applied on BOTH the AndroidView factory and the `update` reload path (a 2026-12-31 fix — the update path used to drop it, so a Retry reload silently reset imperial popup distances to metric).
 **Map styles:** `Auto` follows `isDarkMode` (system theme) for tile inversion without a manual Layers tap; `Standard` always uses light OSM tiles; `Dark` always uses inverted dark tiles; `Topo` uses OpenTopoMap. Legacy persisted value `"Standard"` is migrated to `Auto` on load so existing installs keep system-following behavior.
 **Persistence:** Parent (`LocationScreen`) persists the selected map style via `LocationStore.saveMapStyle` / `loadMapStyle` so it survives restarts. The Layers button exposes `contentDescription = "Map style: <label>"` for TalkBack.
 
@@ -138,6 +140,34 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** none; pure string transformation.
 **Side effects:** none. Covered by `MapHtmlTest`.
 
+### isFixStale(ageMs: Long, thresholdMs: Long = GPS_FIX_STALE_MS): Boolean [LocationData.kt]
+**Purpose:** Decide whether a cached last-known GPS fix is too old to be treated as the user's current position. `awaitLocationUpdate` uses it to prefer an actively requested high-accuracy fix when the cached one is stale (a last fix from another city/timezone otherwise shows nearby POIs for the wrong place), while keeping the stale fix as a fallback so the screen never falls through to the fake NYC demo location.
+**Inputs:** age of the fix in milliseconds (now − location.time); optional threshold, default `GPS_FIX_STALE_MS` (120 s).
+**Outputs:** true when `ageMs > thresholdMs`; small or negative (clock-skew) ages are treated as fresh.
+**Errors:** none; pure.
+**Side effects:** none. Covered by `LocationDataTest`.
+
+### formatSnapshotAge(cachedAtMs: Long, nowMs: Long): String [LocationData.kt]
+**Purpose:** Human-readable relative age of a cached nearby POI snapshot ("just now", "12 min ago", "3 h ago", "2 d ago"); the Location tab's "Showing cached results" banner renders it from `NearbyPoiSnapshot.cachedAt`.
+**Inputs:** the snapshot's creation time (epoch millis) and the current time (pass explicitly in tests).
+**Outputs:** "just now" for ages under a minute or for non-positive (clock-skew) ages; otherwise minutes (< 1 h), hours (< 1 d), or days.
+**Errors:** none; pure.
+**Side effects:** none. Covered by `LocationDataTest`.
+
+### awaitLocationUpdate(context: Context): LocationResolution [LocationScreen.kt]
+**Purpose:** Resolves a GPS fix for the "Get GPS Location" button without ever hanging the UI: (1) last-known fix within 8 s when it is not stale per `isFixStale`; (2) otherwise a fresh high-accuracy request within 10 s; (3) when the fresh acquisition fails, the stale last-known fix — if one exists — instead of the NYC demo location, which is used only when no last fix exists at all.
+**Inputs:** Android context (used for the FusedLocationProviderClient and permission check; a missing permission short-circuits to the demo location).
+**Outputs:** `LocationResolution(latitude, longitude, fallback)` where `fallback` is `NONE` (fresh/current fix), `STALE_LAST_FIX` (an older real fix reused after fresh acquisition failed — toast "may be outdated", still persisted as last location), or `DEMO_LOCATION` (NYC demo — toast, never persisted).
+**Errors:** play-services failures degrade to the next fallback step instead of throwing; cancellation propagates from the caller's coroutine (the screen cancels `searchJob` on newer searches).
+**Side effects:** registers/deregisters `requestLocationUpdates` listeners; the caller persists `LocationStore.saveLastLocation` for everything except `DEMO_LOCATION`.
+
+### buildPoiMarkersJs(pois: List<NearbyPoi>, distanceUnit: DistanceUnit = DistanceUnit.METRIC): String [MapView.kt]
+**Purpose:** Generate the Leaflet marker JavaScript for the nearby POIs rendered by `MapView`. Each marker binds a popup showing the name, category with optional rating/count, optional opening hours, optional distance ("1.2 km away" in the selected `distanceUnit`), the coordinates, and an OSM source link. Dynamic text goes through `escapeForHtml` then `escapeForJsString`; the marker `title` gets JS-string escaping only.
+**Inputs:** POI list (may be empty → empty string), unit used to format the popup distance.
+**Outputs:** JavaScript source, one `L.marker(...).bindPopup(...);` statement per line.
+**Errors:** none; pure string builder.
+**Side effects:** none. The escape layers it relies on are covered by `MapHtmlTest`; the builder itself is private to `MapView.kt` and untested directly.
+
 ### coordinateForUrl(value: Double): String [Directions.kt]
 **Purpose:** Format one coordinate for URL use: 6 decimals, `Locale.US` (dot decimal separator).
 **Inputs:** any `Double`.
@@ -215,9 +245,9 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None.
 **Side effects:** None.
 
-### NearbyFetchResult(pois: List<NearbyPoi>, fromCache: Boolean = false)
-**Purpose:** Wrapper returned by `getNearbyPois` so the UI can badge cached / offline results.
-**Inputs:** POI list and cache flag.
+### NearbyFetchResult(pois: List<NearbyPoi>, fromCache: Boolean = false, totalMatches: Int? = null, cachedAt: Long? = null)
+**Purpose:** Wrapper returned by `getNearbyPois` so the UI can badge cached / offline results. `totalMatches` is the number of distinct category-matching POIs found before the display cap (the UI renders "Showing top N of M" when truncated) and is null when unknown; `cachedAt` is the snapshot creation time (epoch millis) when `fromCache` is true, rendered as a relative age via `formatSnapshotAge`, and null for fresh fetches.
+**Inputs:** POI list, cache flag, optional pre-cap match count, optional snapshot timestamp.
 **Outputs:** Data class instance.
 **Errors:** None.
 
@@ -334,8 +364,8 @@ purpose, inputs, outputs, and error behavior.
 | `PlaceInfo` | coordinates, address: String, description: String, displayName: String |
 | `AddressInfo` | road, suburb, city, town, county, state, postcode, country, countryCode (all nullable) |
 | `ReverseGeocodeResult` | address: AddressInfo, lat: String, lon: String, displayName: String |
-| `NearbyPoi` | name: String, category: String, latitude: Double, longitude: Double, distanceMeters: Double, openingHours: String? |
-| `NearbyFetchResult` | pois: List<NearbyPoi>, fromCache: Boolean |
+| `NearbyPoi` | name: String, category: String, latitude: Double, longitude: Double, distanceMeters: Double, openingHours: String?, osmUrl: String?, rating: Double?, reviewCount: Int?, phone: String?, website: String?, wheelchair: String?, cuisine: String? |
+| `NearbyFetchResult` | pois: List<NearbyPoi>, fromCache: Boolean, totalMatches: Int? = null, cachedAt: Long? = null |
 | `NearbyPoiSnapshot` | latitude: Double, longitude: Double, radiusMeters: Int, category: String, pois: List<NearbyPoi>, cachedAt: Long |
 | `OverpassResponse` | elements: List<OverpassElement> |
 | `OverpassElement` | id: Long, lat: Double, lon: Double, tags: Map<String,String> |

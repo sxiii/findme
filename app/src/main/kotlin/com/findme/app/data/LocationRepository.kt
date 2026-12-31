@@ -150,6 +150,7 @@ class LocationRepository {
         require(radiusMeters in 50..10000) { "Radius must be between 50 and 10000 meters." }
         require(limit in 1..100) { "Limit must be between 1 and 100." }
         try {
+            var totalMatches = 0
             val poiCategory = PoiCategory.fromLabel(category)
             // Fetch all named POIs server-side; category filtering is done
             // client-side by poiCategory.matches() below. A single bracketed
@@ -232,6 +233,7 @@ class LocationRepository {
                 )
             }.distinctBy { poi -> Triple(poi.name, poi.latitude, poi.longitude) }
                 .sortedBy { it.distanceMeters }
+                .also { totalMatches = it.size }
                 .take(limit)
 
             nearbySnapshot = NearbyPoiSnapshot(
@@ -241,7 +243,7 @@ class LocationRepository {
                 category = category,
                 pois = pois
             )
-            Result.success(NearbyFetchResult(pois = pois, fromCache = false))
+            Result.success(NearbyFetchResult(pois = pois, fromCache = false, totalMatches = totalMatches))
         } catch (e: HttpStatusException) {
             currentCoroutineContext().ensureActive()
             cachedNearbyOrFailure(latitude, longitude, radiusMeters, category) {
@@ -265,7 +267,14 @@ class LocationRepository {
     ): Result<NearbyFetchResult> {
         val cached = nearbySnapshot
         if (cached != null && nearbyCacheMatches(cached, latitude, longitude, radiusMeters, category)) {
-            return Result.success(NearbyFetchResult(pois = cached.pois, fromCache = true))
+            return Result.success(
+                NearbyFetchResult(
+                    pois = cached.pois,
+                    fromCache = true,
+                    totalMatches = cached.pois.size,
+                    cachedAt = cached.cachedAt
+                )
+            )
         }
         return Result.failure(errorFactory())
     }

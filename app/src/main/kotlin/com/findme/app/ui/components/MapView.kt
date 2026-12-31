@@ -23,8 +23,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.findme.app.R
+import com.findme.app.data.DistanceUnit
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
+import com.findme.app.data.formatDistance
 import com.findme.app.data.baseZoomForRadius
 import com.findme.app.data.escapeForHtml
 import com.findme.app.data.escapeForJsString
@@ -49,7 +51,8 @@ fun MapView(
     focusCoordinates: LocationCoordinates? = null,
     initialMapStyle: MapStyle = MapStyle.AUTO,
     onMapStyleChange: (MapStyle) -> Unit = {},
-    onShareMap: (() -> Unit)? = null
+    onShareMap: (() -> Unit)? = null,
+    distanceUnit: DistanceUnit = DistanceUnit.METRIC
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -130,13 +133,17 @@ fun MapView(
                         style = mapStyle,
                         nearbyPois = nearbyPois,
                         nearbyRadiusMeters = nearbyRadiusMeters,
-                        focusCoordinates = focusCoordinates
+                        focusCoordinates = focusCoordinates,
+                        distanceUnit = distanceUnit
                     )
                     tag = htmlContent
                     loadDataWithBaseURL("https://app.local", htmlContent, "text/html", "utf-8", null)
                 }
             },
             update = { webView ->
+                // distanceUnit must be passed here as well — a reload through
+                // this path (e.g. Retry) used to regenerate the POI popups
+                // with the default metric unit.
                 val htmlContent = generateMapHtml(
                     latitude = latitude,
                     longitude = longitude,
@@ -144,7 +151,8 @@ fun MapView(
                     style = mapStyle,
                     nearbyPois = nearbyPois,
                     nearbyRadiusMeters = nearbyRadiusMeters,
-                    focusCoordinates = focusCoordinates
+                    focusCoordinates = focusCoordinates,
+                    distanceUnit = distanceUnit
                 )
                 // A Retry press bumps lastReloadKey so the update block reloads even
                 // if the HTML is unchanged; a nonzero reloadKey alone must NOT keep
@@ -256,7 +264,8 @@ private fun generateMapHtml(
     style: MapStyle,
     nearbyPois: List<NearbyPoi> = emptyList(),
     nearbyRadiusMeters: Int = 500,
-    focusCoordinates: LocationCoordinates? = null
+    focusCoordinates: LocationCoordinates? = null,
+    distanceUnit: DistanceUnit = DistanceUnit.METRIC
 ): String {
     val bgColor = "#121212"
     // CartoDB dark_all tiles are rendered natively dark — no CSS filter applied.
@@ -284,7 +293,7 @@ private fun generateMapHtml(
     val centerLat = focusCoordinates?.latitude ?: latitude
     val centerLon = focusCoordinates?.longitude ?: longitude
     val centerZoom = if (focusCoordinates != null) 17 else baseZoomForRadius(nearbyRadiusMeters)
-    val poiMarkersJs = buildPoiMarkersJs(nearbyPois)
+    val poiMarkersJs = buildPoiMarkersJs(nearbyPois, distanceUnit)
 
     return """
         <!DOCTYPE html>
@@ -358,6 +367,20 @@ private fun generateMapHtml(
                     });
 
                     tileLayer.addTo(map);
+                    // Search-radius circle so the radius chips and the POI
+                    // markers read against the same ground area. Dashed and
+                    // faint on purpose — the POI markers stay the focus.
+                    if ($nearbyRadiusMeters > 0) {
+                        L.circle([$latitude, $longitude], {
+                            radius: $nearbyRadiusMeters,
+                            color: '#72e0c1',
+                            weight: 1.5,
+                            opacity: 0.55,
+                            dashArray: '6 6',
+                            fillColor: '#72e0c1',
+                            fillOpacity: 0.05
+                        }).addTo(map);
+                    }
                     L.marker([$latitude, $longitude]).addTo(map).bindPopup('Location: $latitude, $longitude');
                     $poiMarkersJs
 
@@ -385,7 +408,10 @@ private fun generateMapHtml(
  * The previous single-pass escape mixed the layers up, so a name like
  * `O'Brien & Sons` rendered its entities verbatim in the marker tooltip.
  */
-private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
+private fun buildPoiMarkersJs(
+    pois: List<NearbyPoi>,
+    distanceUnit: DistanceUnit = DistanceUnit.METRIC
+): String {
     if (pois.isEmpty()) return ""
     return pois.joinToString("\n") { poi ->
         val lat = poi.latitude
@@ -394,10 +420,16 @@ private fun buildPoiMarkersJs(pois: List<NearbyPoi>): String {
             val count = poi.reviewCount ?: 0
             "<br/>${"★ " + String.format(Locale.US, "%.1f", r)}${(if (count > 0) " ($count)" else "")}"
         } ?: ""
+        val hoursHtml = poi.openingHours?.let { h ->
+            "<br/>🕒 $h"
+        } ?: ""
+        val distanceHtml = if (poi.distanceMeters > 0) {
+            "<br/>${formatDistance(poi.distanceMeters, distanceUnit, Locale.US)} away"
+        } else ""
         val osmLinkHtml = poi.osmUrl?.let { url ->
             "<br/><a href=\"$url\" target=\"_blank\" style=\"color:#72e0c1; text-decoration:none;\">OSM source</a>"
         } ?: ""
-        val popupHtml = "<strong>${poi.name}</strong><br/>${poi.category}$ratingHtml<br/>$lat, $lon$osmLinkHtml"
+        val popupHtml = "<strong>${poi.name}</strong><br/>${poi.category}$ratingHtml$hoursHtml$distanceHtml<br/>$lat, $lon$osmLinkHtml"
         "L.marker([$lat, $lon], { title: '${escapeForJsString(poi.name)}' }).addTo(map)" +
             ".bindPopup('${escapeForJsString(escapeForHtml(popupHtml))}');"
     }

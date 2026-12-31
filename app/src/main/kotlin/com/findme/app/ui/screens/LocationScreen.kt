@@ -73,7 +73,9 @@ import com.findme.app.data.DistanceUnit
 import com.findme.app.data.filterBookmarks
 import com.findme.app.data.formatDistance
 import com.findme.app.data.formatPoiRating
+import com.findme.app.data.formatSnapshotAge
 import com.findme.app.data.googleMapsDirectionsUrl
+import com.findme.app.data.isFixStale
 import com.findme.app.data.poiDetailRows
 import com.findme.app.data.poiDirectionsUrl
 import com.findme.app.data.OverpassCenter
@@ -116,6 +118,10 @@ fun LocationScreen(isDarkMode: Boolean) {
     var placeInfo by remember { mutableStateOf<PlaceInfo?>(null) }
     var nearbyPois by remember { mutableStateOf<List<NearbyPoi>>(emptyList()) }
     var nearbyFromCache by remember { mutableStateOf(false) }
+    /** Distinct category-matching POIs found before the display cap; null when unknown. */
+    var nearbyTotalMatches by remember { mutableStateOf<Int?>(null) }
+    /** Epoch millis the shown cached snapshot was created; null for fresh fetches. */
+    var nearbyCachedAtMs by remember { mutableStateOf<Long?>(null) }
     var isPlaceLoading by remember { mutableStateOf(false) }
     var isNearbyLoading by remember { mutableStateOf(false) }
     var focusCoordinates by remember { mutableStateOf<LocationCoordinates?>(null) }
@@ -177,6 +183,8 @@ fun LocationScreen(isDarkMode: Boolean) {
         placeError = null
         nearbyError = null
         geoHackError = null
+        nearbyTotalMatches = null
+        nearbyCachedAtMs = null
 
         // Await reverse-geocode so history labels and UI stay in sync with the result.
         repository.reverseGeocode(lat, lon, forceReload = forceReload).onSuccess { info ->
@@ -191,6 +199,8 @@ fun LocationScreen(isDarkMode: Boolean) {
         repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { result ->
             nearbyPois = result.pois
             nearbyFromCache = result.fromCache
+            nearbyTotalMatches = result.totalMatches ?: result.pois.size
+            nearbyCachedAtMs = result.cachedAt
             if (!result.fromCache) {
                 val snapshot = repository.peekNearbySnapshot()
                 if (snapshot != null) {
@@ -203,6 +213,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                 repository.seedNearbySnapshot(persisted)
                 nearbyPois = persisted.pois
                 nearbyFromCache = true
+                nearbyTotalMatches = persisted.pois.size
+                nearbyCachedAtMs = persisted.cachedAt
                 nearbyError = null
             } else {
                 nearbyError = err.message ?: context.getString(R.string.failed_to_load_nearby)
@@ -227,9 +239,13 @@ fun LocationScreen(isDarkMode: Boolean) {
         isNearbyLoading = true
         nearbyError = null
         nearbyFromCache = false
+        nearbyTotalMatches = null
+        nearbyCachedAtMs = null
         repository.getNearbyPois(lat, lon, radiusMeters = nearbyRadius, category = nearbyCategory).onSuccess { result ->
             nearbyPois = result.pois
             nearbyFromCache = result.fromCache
+            nearbyTotalMatches = result.totalMatches ?: result.pois.size
+            nearbyCachedAtMs = result.cachedAt
             if (!result.fromCache) {
                 val snapshot = repository.peekNearbySnapshot()
                 if (snapshot != null) {
@@ -242,6 +258,8 @@ fun LocationScreen(isDarkMode: Boolean) {
                 repository.seedNearbySnapshot(persisted)
                 nearbyPois = persisted.pois
                 nearbyFromCache = true
+                nearbyTotalMatches = persisted.pois.size
+                nearbyCachedAtMs = persisted.cachedAt
                 nearbyError = null
             } else {
                 nearbyError = err.message ?: context.getString(R.string.failed_to_load_nearby)
@@ -388,23 +406,31 @@ fun LocationScreen(isDarkMode: Boolean) {
                 // Await the GPS fix INSIDE this job so cancelling searchJob also
                 // cancels the pending acquisition; a late fix cannot overwrite a
                 // newer manual search (regression fixed 2026-12-27).
-                val (glat, glon, usedFallback) = awaitLocationUpdate(context)
-                if (usedFallback) {
-                    Toast.makeText(
+                val resolution = awaitLocationUpdate(context)
+                when (resolution.fallback) {
+                    LocationFallback.NONE -> Unit
+                    LocationFallback.STALE_LAST_FIX -> Toast.makeText(
+                        context,
+                        context.getString(R.string.stale_location_toast),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    LocationFallback.DEMO_LOCATION -> Toast.makeText(
                         context,
                         context.getString(R.string.gps_unavailable_toast),
                         Toast.LENGTH_LONG
                     ).show()
                 }
-                location = LocationCoordinates(glat, glon)
-                latInput = String.format(Locale.US, "%.6f", glat)
-                lonInput = String.format(Locale.US, "%.6f", glon)
-                // Persist only genuine fixes — the NYC demo fallback must not
-                // become the user's restored last location on next launch.
-                if (!usedFallback) {
-                    LocationStore.saveLastLocation(glat, glon)
+                location = LocationCoordinates(resolution.latitude, resolution.longitude)
+                latInput = String.format(Locale.US, "%.6f", resolution.latitude)
+                lonInput = String.format(Locale.US, "%.6f", resolution.longitude)
+                // Persist only real device positions — the NYC demo fallback
+                // must not become the user's restored last location on next
+                // launch. A flagged-but-stale last fix IS real data: persist
+                // it so the next launch at least starts nearby.
+                if (resolution.fallback != LocationFallback.DEMO_LOCATION) {
+                    LocationStore.saveLastLocation(resolution.latitude, resolution.longitude)
                 }
-                performSearchForCoordinates(glat, glon, forceReload)
+                performSearchForCoordinates(resolution.latitude, resolution.longitude, forceReload)
             } else {
                 val targetLat = lat ?: location?.latitude
                 val targetLon = lon ?: location?.longitude
@@ -925,6 +951,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                             focusCoordinates = focusCoordinates,
                             initialMapStyle = mapStyle,
                             onMapStyleChange = { mapStyle = it },
+                            distanceUnit = distanceUnit,
                             onShareMap = {
                                 val lat = info.coordinates.latitude
                                 val lon = info.coordinates.longitude
@@ -985,9 +1012,34 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 }
                                 if (nearbyFromCache) {
                                     Text(
-                                        stringResource(R.string.cached_results_banner),
+                                        // Age comes from the snapshot's own timestamp; fall
+                                        // back to the plain banner when it is somehow missing.
+                                        nearbyCachedAtMs?.let { cachedAt ->
+                                            stringResource(
+                                                R.string.cached_results_banner_age,
+                                                formatSnapshotAge(cachedAt, System.currentTimeMillis())
+                                            )
+                                        } ?: stringResource(R.string.cached_results_banner),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
+                                val totalMatches = nearbyTotalMatches
+                                if (nearbyPois.isNotEmpty() && totalMatches != null &&
+                                    totalMatches >= nearbyPois.size
+                                ) {
+                                    Text(
+                                        if (totalMatches > nearbyPois.size) {
+                                            stringResource(
+                                                R.string.nearby_results_truncated,
+                                                nearbyPois.size,
+                                                totalMatches
+                                            )
+                                        } else {
+                                            stringResource(R.string.nearby_results_total, totalMatches)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 DistanceUnitToggle(
@@ -1534,44 +1586,75 @@ private fun ErrorCard(title: String, message: String, onRetry: () -> Unit) {
 }
 
 /**
+ * How [LocationResolution] arrived at its coordinates; drives caller toasts
+ * and persistence:
+ *  - [NONE] — genuine fresh or still-current fix; persist it as last location.
+ *  - [STALE_LAST_FIX] — a real last-known fix older than [GPS_FIX_STALE_MS]
+ *    was reused because a fresh acquisition failed; toast that the position
+ *    may be outdated, but it IS real device data, so persist it.
+ *  - [DEMO_LOCATION] — the NYC demo fallback; toast transparency and never
+ *    persist (the fake location must not restore on next launch).
+ */
+private enum class LocationFallback { NONE, STALE_LAST_FIX, DEMO_LOCATION }
+
+private data class LocationResolution(
+    val latitude: Double,
+    val longitude: Double,
+    val fallback: LocationFallback = LocationFallback.NONE
+)
+
+/**
  * Awaits a location fix via FusedLocationProviderClient, staying INSIDE the
  * caller's coroutine so cancelling `searchJob` also cancels a pending GPS
  * acquisition — a late fix can no longer overwrite a newer manual search.
  *
  * Resolution order (the screen never stays stuck loading):
- *  1. Last known location (8 s budget) — instant on most devices.
+ *  1. Last known location (8 s budget) — instant on most devices. A fix
+ *     older than [GPS_FIX_STALE_MS] is not trusted as "current" (it could be
+ *     from another city/timezone), so a fresh acquisition is attempted.
  *  2. A freshly requested high-accuracy fix (10 s budget) — covers first
- *     launch / cleared location data when `lastLocation` is null. Updates are
- *     removed on timeout or cancellation so they never leak.
- *  3. NYC demo fallback, flagged `usedFallback = true` so the caller can toast
- *     transparency and skip persisting the fake location as the user's last.
+ *     launch / cleared location data when `lastLocation` is null. Updates
+ *     are removed on timeout or cancellation so they never leak.
+ *  3. If a stale last-known fix exists and the fresh acquisition fails, the
+ *     stale fix is returned flagged [LocationFallback.STALE_LAST_FIX] — a
+ *     slightly old real position beats the NYC demo. Only when no last fix
+ *     exists at all does the [LocationFallback.DEMO_LOCATION] fallback
+ *     apply, so the caller can toast and skip persisting the fake location.
  */
 private suspend fun awaitLocationUpdate(
     context: Context
-): Triple<Double, Double, Boolean> {
+): LocationResolution {
     if (ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) != PackageManager.PERMISSION_GRANTED
     ) {
-        return Triple(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, true) // Permission not granted
+        return LocationResolution(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, LocationFallback.DEMO_LOCATION)
     }
-    return try {
-        val fused = LocationServices.getFusedLocationProviderClient(context)
+    val fused = LocationServices.getFusedLocationProviderClient(context)
 
-        // 1) Last-known location — the fast path.
-        val last = withTimeoutOrNull(8_000L) {
-            suspendCancellableCoroutine<Location?> { continuation ->
-                fused.lastLocation
-                    .addOnSuccessListener { continuation.resume(it) }
-                    .addOnFailureListener { continuation.resume(null) }
-            }
+    // 1) Last-known location — the fast path.
+    val last = withTimeoutOrNull(8_000L) {
+        suspendCancellableCoroutine<Location?> { continuation ->
+            fused.lastLocation
+                .addOnSuccessListener { continuation.resume(it) }
+                .addOnFailureListener { continuation.resume(null) }
         }
-        if (last != null) return Triple(last.latitude, last.longitude, false)
+    }
+    if (last != null) {
+        val ageMs = System.currentTimeMillis() - last.time
+        if (!isFixStale(ageMs)) {
+            return LocationResolution(last.latitude, last.longitude, LocationFallback.NONE)
+        }
+        // Stale cached fix (e.g. from another city/timezone) — try a fresh
+        // high-accuracy acquisition first; the stale fix stays in scope as
+        // the fallback below if that acquisition fails.
+    }
 
-        // 2) No usable last fix — actively request a fresh one instead of
-        //    falling back to the demo location immediately.
-        val fresh = withTimeoutOrNull(10_000L) {
+    // 2) No usable last fix (or it is stale) — actively request a fresh one
+    //    instead of falling back to the demo location immediately.
+    val fresh = try {
+        withTimeoutOrNull(10_000L) {
             suspendCancellableCoroutine<Location?> { continuation ->
                 var resumed = false
                 val request = LocationRequest.create()
@@ -1603,12 +1686,18 @@ private suspend fun awaitLocationUpdate(
                 }
             }
         }
-        if (fresh != null) return Triple(fresh.latitude, fresh.longitude, false)
-
-        // 3) No fix available — demo fallback so loading never hangs.
-        Triple(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, true)
     } catch (e: Exception) {
-        Triple(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, true) // Fallback
+        null // Play-services failure mid-acquisition: degrade, never crash.
+    }
+    if (fresh != null) return LocationResolution(fresh.latitude, fresh.longitude, LocationFallback.NONE)
+
+    // 3) No fresh fix — reuse the stale last-known fix when one exists
+    //    (real device data, flagged so the UI can say "may be outdated"),
+    //    otherwise the demo location so loading never hangs.
+    return if (last != null) {
+        LocationResolution(last.latitude, last.longitude, LocationFallback.STALE_LAST_FIX)
+    } else {
+        LocationResolution(NYC_FALLBACK_LAT, NYC_FALLBACK_LON, LocationFallback.DEMO_LOCATION)
     }
 }
 

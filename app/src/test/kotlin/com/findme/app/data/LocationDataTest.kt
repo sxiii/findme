@@ -516,6 +516,30 @@ class LocationDataTest {
     }
 
     @Test
+    fun isFixStale_freshFix_isNotStale() {
+        assertFalse(isFixStale(1_000L))
+        assertFalse(isFixStale(0L))
+        assertFalse(isFixStale(-30_000L)) // clock skew — treat as fresh
+    }
+
+    @Test
+    fun isFixStale_oldFix_isStale() {
+        assertTrue(isFixStale(GPS_FIX_STALE_MS + 1))
+        assertTrue(isFixStale(600_000L)) // 10 min
+    }
+
+    @Test
+    fun isFixStale_exactThreshold_isNotStale() {
+        assertFalse(isFixStale(GPS_FIX_STALE_MS))
+    }
+
+    @Test
+    fun isFixStale_customThreshold() {
+        assertTrue(isFixStale(5_000L, thresholdMs = 4_000L))
+        assertFalse(isFixStale(3_000L, thresholdMs = 4_000L))
+    }
+
+    @Test
     fun baseZoomForRadius_monotonicNonIncreasing() {
         var previous = Int.MAX_VALUE
         for (radius in 50..10000 step 50) {
@@ -523,5 +547,44 @@ class LocationDataTest {
             assertTrue("Zoom must never increase as radius grows at $radius", zoom <= previous)
             previous = zoom
         }
+    }
+
+    @Test
+    fun formatSnapshotAge_freshSnapshot_isJustNow() {
+        val now = 1_000_000_000L
+        assertEquals("just now", formatSnapshotAge(now - 30_000L, now)) // 30 s
+        assertEquals("just now", formatSnapshotAge(now, now)) // exactly now
+        assertEquals("just now", formatSnapshotAge(now + 5_000L, now)) // clock skew
+    }
+
+    @Test
+    fun formatSnapshotAge_minutes() {
+        val now = 2_000_000_000L
+        assertEquals("1 min ago", formatSnapshotAge(now - 60_000L, now))
+        assertEquals("12 min ago", formatSnapshotAge(now - 12 * 60_000L, now))
+        assertEquals("59 min ago", formatSnapshotAge(now - 59 * 60_000L, now))
+    }
+
+    @Test
+    fun formatSnapshotAge_hours() {
+        val now = 3_000_000_000L
+        assertEquals("1 h ago", formatSnapshotAge(now - 60 * 60_000L, now))
+        assertEquals("3 h ago", formatSnapshotAge(now - 3 * 3_600_000L, now))
+        assertEquals("23 h ago", formatSnapshotAge(now - 23 * 3_600_000L, now))
+    }
+
+    @Test
+    fun formatSnapshotAge_days() {
+        val now = 4_000_000_000L
+        assertEquals("2 d ago", formatSnapshotAge(now - 2L * 86_400_000L, now))
+        assertEquals("30 d ago", formatSnapshotAge(now - 30L * 86_400_000L, now))
+    }
+
+    @Test
+    fun nearbyFetchResult_defaultsTotalMatchesAndCachedAt() {
+        val result = NearbyFetchResult(pois = emptyList())
+        assertFalse(result.fromCache)
+        assertNull(result.totalMatches)
+        assertNull(result.cachedAt)
     }
 }
