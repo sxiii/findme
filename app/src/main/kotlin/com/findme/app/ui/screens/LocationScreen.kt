@@ -213,7 +213,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                 repository.seedNearbySnapshot(persisted)
                 nearbyPois = persisted.pois
                 nearbyFromCache = true
-                nearbyTotalMatches = persisted.pois.size
+                // Replay the fetch-time count when the snapshot carried one;
+                // legacy snapshots fall back to the list size.
+                nearbyTotalMatches = persisted.totalMatches ?: persisted.pois.size
                 nearbyCachedAtMs = persisted.cachedAt
                 nearbyError = null
             } else {
@@ -258,7 +260,9 @@ fun LocationScreen(isDarkMode: Boolean) {
                 repository.seedNearbySnapshot(persisted)
                 nearbyPois = persisted.pois
                 nearbyFromCache = true
-                nearbyTotalMatches = persisted.pois.size
+                // Replay the fetch-time count when the snapshot carried one;
+                // legacy snapshots fall back to the list size.
+                nearbyTotalMatches = persisted.totalMatches ?: persisted.pois.size
                 nearbyCachedAtMs = persisted.cachedAt
                 nearbyError = null
             } else {
@@ -531,10 +535,10 @@ fun LocationScreen(isDarkMode: Boolean) {
         // search so the very first Overpass fetch uses the user's saved radius,
         // category, sort mode, distance unit, and map style.
         val savedStyle = LocationStore.loadMapStyle()
-        mapStyle = when (savedStyle) {
-            "Standard" -> MapStyle.AUTO
-            else -> MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
-        }
+        // No special cases: every MapStyle label round-trips through the store.
+        // loadMapStyle defaults to "Auto" (the app default) when nothing was
+        // saved, so an explicitly chosen Standard survives restarts untouched.
+        mapStyle = MapStyle.values().firstOrNull { it.label == savedStyle } ?: MapStyle.AUTO
         val savedUnit = LocationStore.loadDistanceUnit()
         distanceUnit = DistanceUnit.values().firstOrNull { it.name == savedUnit } ?: DistanceUnit.METRIC
         nearbyRadius = LocationStore.loadNearbyRadius()
@@ -933,15 +937,21 @@ fun LocationScreen(isDarkMode: Boolean) {
                         )
                     }
 
+                    // Anchor on `location` rather than `placeInfo` so a Nominatim
+                    // hiccup (reverse-geocode failed or still loading) cannot
+                    // hide the map and the POI list that Overpass just fetched.
+                    val mapCenter = placeInfo?.coordinates ?: location
+                    if (mapCenter != null) {
                     placeInfo?.let { info ->
                         PlaceCard(placeInfo = info, onBookmarkSaved = {
                             scope.launch {
                                 bookmarks = BookmarkStore.loadBookmarks()
                             }
                         })
+                        }
                         MapView(
-                            latitude = info.coordinates.latitude,
-                            longitude = info.coordinates.longitude,
+                            latitude = mapCenter.latitude,
+                            longitude = mapCenter.longitude,
                             isDarkMode = isDarkMode,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -953,10 +963,10 @@ fun LocationScreen(isDarkMode: Boolean) {
                             onMapStyleChange = { mapStyle = it },
                             distanceUnit = distanceUnit,
                             onShareMap = {
-                                val lat = info.coordinates.latitude
-                                val lon = info.coordinates.longitude
+                                val lat = mapCenter.latitude
+                                val lon = mapCenter.longitude
                                 val shareText = buildString {
-                                    appendLine(info.displayName)
+                                    placeInfo?.displayName?.let { appendLine(it) }
                                     appendLine("Decimal: ${String.format(Locale.US, "%.6f", lat)}, ${String.format(Locale.US, "%.6f", lon)}")
                                     appendLine("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
                                 }
@@ -1055,8 +1065,7 @@ fun LocationScreen(isDarkMode: Boolean) {
                                 ) {
                                     // Rural-friendly presets included (4 km / 10 km);
                                     // the repository caps radii at 50..10000 m.
-                                    val radiusOptions = listOf(250, 500, 1000, 2000, 4000, 10000)
-                                    radiusOptions.forEach { radius ->
+                                    NEARBY_RADIUS_PRESETS.forEach { radius ->
                                         FilterChip(
                                             selected = nearbyRadius == radius,
                                             onClick = {
@@ -1113,11 +1122,29 @@ fun LocationScreen(isDarkMode: Boolean) {
                                     }
                                 }
                                 if (nearbyPois.isEmpty() && !isNearbyLoading && nearbyError == null) {
+                                    // One-tap recovery: step the radius to the next preset, or —
+                                    // at the maximum radius — clear the category filter instead.
+                                    val widerRadius = NEARBY_RADIUS_PRESETS.firstOrNull { it > nearbyRadius }
+                                    val (actionLabel, onAction) = when {
+                                        widerRadius != null ->
+                                            stringResource(R.string.try_wider_radius) to {
+                                                nearbyRadius = widerRadius
+                                                refreshNearbyOnly()
+                                            }
+                                        nearbyCategory != "all" ->
+                                            stringResource(R.string.try_all_categories) to {
+                                                nearbyCategory = "all"
+                                                refreshNearbyOnly()
+                                            }
+                                        else -> null to null
+                                    }
                                     EmptyStateCard(
                                         title = stringResource(R.string.no_nearby_places_found),
                                         message = stringResource(R.string.no_nearby_places_hint),
                                         icon = Icons.Filled.Place,
-                                        contentDescription = stringResource(R.string.no_nearby_places_found)
+                                        contentDescription = stringResource(R.string.no_nearby_places_found),
+                                        actionLabel = actionLabel,
+                                        onAction = onAction
                                     )
                                 } else {
                                     val originLat = location?.latitude ?: 0.0
@@ -1488,6 +1515,13 @@ fun LocationScreen(isDarkMode: Boolean) {
         }
     }
 }
+
+/**
+ * Nearby-radius presets offered by the radius chips, ascending. The empty
+ * state's "try a wider radius" action steps to the next entry in this list
+ * (falling back to a category reset once the maximum is reached).
+ */
+private val NEARBY_RADIUS_PRESETS = listOf(250, 500, 1000, 2000, 4000, 10000)
 
 /**
  * Visually-rich empty-state card: soft circular icon background, bold title,

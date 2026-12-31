@@ -60,10 +60,10 @@ object LocationStore {
         dataStore.edit { preferences -> preferences[MAP_STYLE_KEY] = style }
     }
 
-    /** Loads the persisted map style, defaulting to STANDARD when none has been saved. */
+    /** Loads the persisted map style, defaulting to "Auto" (the app's default [MapStyle]) when none has been saved. */
     suspend fun loadMapStyle(): String {
         val prefs = dataStore.data.first()
-        return prefs[MAP_STYLE_KEY] ?: "Standard"
+        return prefs[MAP_STYLE_KEY] ?: "Auto"
     }
 
     /** Saves the user's selected distance unit (METRIC / IMPERIAL) across restarts. */
