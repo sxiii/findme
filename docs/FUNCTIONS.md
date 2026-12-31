@@ -49,7 +49,8 @@ purpose, inputs, outputs, and error behavior.
 **Side effects:** Loads remote Leaflet CSS/JS from cdnjs; OpenStreetMap tiles from tile.openstreetmap.org; invokes `onMapStyleChange` when the user cycles Auto/Standard/Dark/Topo.
 **Radius circle:** the generated HTML also draws a dashed `L.circle` around the searched center with `radius = nearbyRadiusMeters` so the radius chips, POI markers, and map view read against the same ground area.
 **Unit consistency:** `distanceUnit` is applied on BOTH the AndroidView factory and the `update` reload path (a 2026-12-31 fix — the update path used to drop it, so a Retry reload silently reset imperial popup distances to metric).
-**Map styles:** `Auto` follows `isDarkMode` (system theme) for tile inversion without a manual Layers tap; `Standard` always uses light OSM tiles; `Dark` always uses inverted dark tiles; `Topo` uses OpenTopoMap. Legacy persisted value `"Standard"` is migrated to `Auto` on load so existing installs keep system-following behavior.
+**Map styles:** `Auto` follows `isDarkMode` (system theme) for OSM tile inversion via CSS filter; `Standard` always uses light OSM tiles; `Dark` always uses CartoDB `dark_all` tiles (natively dark — no CSS filter, since the 2026-12-30 change); `Topo` uses OpenTopoMap. The persisted style label round-trips 1:1 through `LocationStore` — the legacy `"Standard" → Auto` migration was removed on 2026-12-31 (run 2) because it silently rewrote an explicitly chosen Standard back to Auto on restart.
+**Chrome palette:** the generated page's UI chrome (WebView background, map placeholder, popups, zoom controls, attribution bar) follows the tile theme — dark chrome for `Dark` style or `Auto` + dark system theme, light chrome for Standard/Topo — so a light map never sits on a dark placeholder while tiles load (`MapChrome` / `mapChrome(darkChrome)` in `MapView.kt`; the WebView `setBackgroundColor` is kept in sync on the factory AND the update/reload path).
 **Persistence:** Parent (`LocationScreen`) persists the selected map style via `LocationStore.saveMapStyle` / `loadMapStyle` so it survives restarts. The Layers button exposes `contentDescription = "Map style: <label>"` for TalkBack.
 
 ### ProviderCard(provider: GeoHackProviderLinks, context: Context)
@@ -67,6 +68,7 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** Compose UI.
 **Errors:** Location permission denied → permission dialog; invalid coordinates / empty place query → error card; API failures → error text.
 **Side effects:** Requests location permissions, calls Nominatim (search + reverse)/Overpass/GeoHack over the network, launches map intents. Recent-search chips prefer a stored place label when present.
+**Map anchoring (2026-12-31 run 2):** the Location tab renders `MapView` + the nearby card from `placeInfo?.coordinates ?: location`, so a Nominatim reverse-geocode failure (or an in-flight lookup) no longer hides the map and the POI list Overpass already fetched; `PlaceCard` renders only when the place-name lookup succeeded.
 
 ### performSearchForCoordinates(lat: Double, lon: Double, forceReload: Boolean = false) [suspend, local to LocationScreen]
 **Purpose:** Fetch place info (reverse geocode), nearby POIs, and GeoHack provider links for the given coordinates, updating the place/nearby/GeoHack loading and error states.
@@ -89,12 +91,13 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None at launch; failures surface via `nearbyError`.
 **Side effects:** Cancels previous search job; starts a coroutine that hits Overpass only.
 
-### EmptyStateCard(message: String, icon: ImageVector, contentDescription: String) [local to LocationScreen]
-**Purpose:** Shared empty-state card with a large outline-tinted icon and supporting message for Saved / filter / nearby empty lists.
-**Inputs:** message text, Material icon, TalkBack contentDescription.
+### EmptyStateCard(title: String, message: String, icon: ImageVector, contentDescription: String, actionLabel: String? = null, onAction: (() -> Unit)? = null, modifier: Modifier = Modifier) [local to LocationScreen]
+**Purpose:** Shared empty-state card with a soft circular icon background, bold title, supporting message, and an optional call-to-action button — used for Saved / filter / nearby empty lists.
+**Inputs:** title, message text, Material icon, TalkBack contentDescription, optional `actionLabel`/`onAction` button pair.
 **Outputs:** Compose UI.
 **Errors:** None.
-**Side effects:** None.
+**Side effects:** None; the optional action button invokes `onAction`.
+**Nearby empty state:** when no POIs match, the card offers a one-tap recovery — "Try a wider radius" steps `nearbyRadius` to the next entry of the top-level `NEARBY_RADIUS_PRESETS` list (250 → 500 → 1000 → 2000 → 4000 → 10000 m) and re-fetches; at the maximum radius with a category filter active it offers "Try all categories" instead, and offers no action at the maximum with the "all" filter.
 
 ### performSearch(useGPS: Boolean = false, lat: Double? = null, lon: Double? = null, forceReload: Boolean = false, recordHistory: Boolean = true, onDone: (() -> Unit)? = null) [local to LocationScreen]
 **Purpose:** Entry point for all searches. Cancels any in-flight `searchJob`, then either requests a GPS fix (`useGPS = true`) or searches the given coordinates / current location / manual input fields, delegating to `performSearchForCoordinates`. When `recordHistory` is false (radius/category chip changes), the search is not written to recent-search history.
@@ -118,7 +121,7 @@ purpose, inputs, outputs, and error behavior.
 **Side effects:** Network I/O on Dispatchers.IO.
 
 ### PoiDetailBottomSheet(poi, distanceUnit, origin, onDismiss, onFocusOnMap, onOpenInMaps, onDirections, onCopyCoordinates, onSharePoi, onBookmarkPoi, onOpenWebsite, onOpenOsmSource) [local to LocationScreen]
-**Purpose:** Material 3 modal bottom sheet with the rich POI detail view: distance + compass bearing from the current location, rating, detail rows (`poiDetailRows`), conditional website/OSM-source buttons, and an action row (Focus / Maps / Directions / Bookmark / Copy / Share).
+**Purpose:** Material 3 modal bottom sheet with the rich POI detail view: distance + compass bearing from the current location, rating, detail rows (`poiDetailRows` — decimal AND DMS coordinates are always present), conditional website/OSM-source buttons, and an action row (Focus / Maps / Directions / Bookmark / Copy / Share).
 **Inputs:** the selected POI, distance unit, optional origin (current location), action callbacks; `onOpenWebsite`/`onOpenOsmSource` are present only when the POI carries those tags.
 **Outputs:** Compose UI.
 **Errors:** None.
@@ -153,6 +156,13 @@ purpose, inputs, outputs, and error behavior.
 **Outputs:** "just now" for ages under a minute or for non-positive (clock-skew) ages; otherwise minutes (< 1 h), hours (< 1 d), or days.
 **Errors:** none; pure.
 **Side effects:** none. Covered by `LocationDataTest`.
+
+### poiDetailRows(poi: NearbyPoi): List<Pair<String, String>> [LocationData.kt]
+**Purpose:** Label/value rows for the `PoiDetailBottomSheet` detail view. Optional OSM tags (Phone, Website, Opening hours, Cuisine, Wheelchair access) appear only when present; coordinate rows are always present — decimal (`formatCoordinate(..., DECIMAL)`) and, since 2026-12-31 run 2, DMS (`formatCoordinate(..., DMS)`) — so the sheet offers both human-readable and surveyor-style coordinates alongside the copy buttons.
+**Inputs:** the selected `NearbyPoi`.
+**Outputs:** ordered list of (label, value) pairs.
+**Errors:** none; pure.
+**Side effects:** none. Covered by `LocationDataTest` (label set + both coordinate formats, absent-field omission).
 
 ### awaitLocationUpdate(context: Context): LocationResolution [LocationScreen.kt]
 **Purpose:** Resolves a GPS fix for the "Get GPS Location" button without ever hanging the UI: (1) last-known fix within 8 s when it is not stale per `isFixStale`; (2) otherwise a fresh high-accuracy request within 10 s; (3) when the fresh acquisition fails, the stale last-known fix — if one exists — instead of the NYC demo location, which is used only when no last fix exists at all.
@@ -218,11 +228,12 @@ purpose, inputs, outputs, and error behavior.
 **Side effects:** Writes to `findme_preferences` DataStore under key `map_style`.
 
 ### LocationStore.loadMapStyle(): String
-**Purpose:** Load the persisted map style, defaulting to "Standard" when none has been saved.
+**Purpose:** Load the persisted map style, defaulting to "Auto" (the app's default `MapStyle`) when none has been saved.
 **Inputs:** None.
-**Outputs:** Style label string ("Standard", "Dark", "Topo").
-**Errors:** None; missing key returns default "Standard".
+**Outputs:** Style label string ("Auto", "Standard", "Dark", "Topo").
+**Errors:** None; missing key returns default "Auto".
 **Side effects:** Reads from `findme_preferences` DataStore.
+**Note (2026-12-31 run 2):** the old default "Standard" (plus a screen-side `"Standard" → AUTO` migration) silently rewrote an explicitly chosen Standard back to Auto on restart; labels now round-trip 1:1 through the restore block in `LocationScreen`.
 
 ### LocationStore.saveDistanceUnit(unit: String) / loadDistanceUnit(): String
 **Purpose:** Persist / restore the user's Metric vs Imperial distance preference across app restarts.
@@ -233,7 +244,7 @@ purpose, inputs, outputs, and error behavior.
 
 ### LocationStore.saveNearbySnapshot(snapshot: NearbyPoiSnapshot) / loadNearbySnapshot(): NearbyPoiSnapshot?
 **Purpose:** Persist / restore the last successful nearby-POI list so Overpass outages can still show the previous result for the same place after process death.
-**Inputs:** `NearbyPoiSnapshot` (lat, lon, radiusMeters, category, pois, cachedAt) for save; none for load.
+**Inputs:** `NearbyPoiSnapshot` (lat, lon, radiusMeters, category, pois, cachedAt, totalMatches) for save; none for load. `totalMatches` (distinct POIs found before the display cap at fetch time) is optional — snapshots persisted before 2026-12-31 run 2 load with `totalMatches = null` and callers fall back to `pois.size`.
 **Outputs:** None for save; snapshot or null when none stored / JSON corrupt.
 **Errors:** None; encode/decode failures are non-fatal (save skipped / null returned).
 **Side effects:** Reads/writes `findme_preferences` DataStore under key `nearby_snapshot` as JSON.
@@ -366,7 +377,7 @@ purpose, inputs, outputs, and error behavior.
 | `ReverseGeocodeResult` | address: AddressInfo, lat: String, lon: String, displayName: String |
 | `NearbyPoi` | name: String, category: String, latitude: Double, longitude: Double, distanceMeters: Double, openingHours: String?, osmUrl: String?, rating: Double?, reviewCount: Int?, phone: String?, website: String?, wheelchair: String?, cuisine: String? |
 | `NearbyFetchResult` | pois: List<NearbyPoi>, fromCache: Boolean, totalMatches: Int? = null, cachedAt: Long? = null |
-| `NearbyPoiSnapshot` | latitude: Double, longitude: Double, radiusMeters: Int, category: String, pois: List<NearbyPoi>, cachedAt: Long |
+| `NearbyPoiSnapshot` | latitude: Double, longitude: Double, radiusMeters: Int, category: String, pois: List<NearbyPoi>, cachedAt: Long, totalMatches: Int? = null |
 | `OverpassResponse` | elements: List<OverpassElement> |
 | `OverpassElement` | id: Long, lat: Double, lon: Double, tags: Map<String,String> |
 | `GeoHackPageLink` | label: String, url: String |

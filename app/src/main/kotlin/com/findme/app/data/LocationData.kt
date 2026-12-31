@@ -115,7 +115,15 @@ data class NearbyPoiSnapshot(
     val radiusMeters: Int,
     val category: String,
     val pois: List<NearbyPoi>,
-    val cachedAt: Long = System.currentTimeMillis()
+    val cachedAt: Long = System.currentTimeMillis(),
+    /**
+     * Distinct category-matching POIs found before the display cap, captured at
+     * fetch time so the "top N of M" truncation hint survives a cache replay.
+     * Defaults to null: snapshots persisted before this field existed
+     * (and the `ignoreUnknownKeys`-tolerant store) still deserialize, and the
+     * caller falls back to `pois.size`.
+     */
+    val totalMatches: Int? = null
 )
 
 /** True when [snapshot] may be reused for the requested query (5-decimal coord match). */
@@ -295,7 +303,7 @@ fun baseZoomForRadius(radiusMeters: Int): Int = when {
     else -> 11
 }
 
-/** Label/value rows for the POI detail bottom sheet; always includes coordinates. */
+/** Label/value rows for the POI detail bottom sheet; always includes decimal AND DMS coordinates. */
 fun poiDetailRows(poi: NearbyPoi): List<Pair<String, String>> = buildList {
     poi.phone?.let { add("Phone" to it) }
     poi.website?.let { add("Website" to it) }
@@ -304,7 +312,11 @@ fun poiDetailRows(poi: NearbyPoi): List<Pair<String, String>> = buildList {
     poi.wheelchair?.let { add("Wheelchair access" to it) }
     add(
         "Coordinates" to
-            String.format(Locale.US, "%.6f, %.6f", poi.latitude, poi.longitude)
+            formatCoordinate(poi.latitude, poi.longitude, CoordinateFormat.DECIMAL)
+    )
+    add(
+        "Coordinates (DMS)" to
+            formatCoordinate(poi.latitude, poi.longitude, CoordinateFormat.DMS)
     )
 }
 

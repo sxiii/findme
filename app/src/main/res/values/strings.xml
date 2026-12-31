@@ -71,6 +71,8 @@
     <string name="nearby_results_truncated">Showing top %1$d of %2$d places</string>
     <string name="no_nearby_places_found">No nearby places found</string>
     <string name="no_nearby_places_hint">Try widening the radius or switching the category filter.</string>
+    <string name="try_wider_radius">Try a wider radius</string>
+    <string name="try_all_categories">Try all categories</string>
 
     <!-- Units / sort / category chips -->
     <string name="distances_label">Distances</string>

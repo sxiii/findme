@@ -241,7 +241,8 @@ class LocationRepository {
                 longitude = longitude,
                 radiusMeters = radiusMeters,
                 category = category,
-                pois = pois
+                pois = pois,
+                totalMatches = totalMatches
             )
             Result.success(NearbyFetchResult(pois = pois, fromCache = false, totalMatches = totalMatches))
         } catch (e: HttpStatusException) {
@@ -271,7 +272,9 @@ class LocationRepository {
                 NearbyFetchResult(
                     pois = cached.pois,
                     fromCache = true,
-                    totalMatches = cached.pois.size,
+                    // Legacy snapshots have no totalMatches — the list size is
+                    // the best available figure instead of pretending no truncation.
+                    totalMatches = cached.totalMatches ?: cached.pois.size,
                     cachedAt = cached.cachedAt
                 )
             )

@@ -39,6 +39,57 @@ enum class MapStyle(val label: String) {
     TOPO("Topo")
 }
 
+/**
+ * Light/dark chrome palette for the generated Leaflet page. The tile theme
+ * (Dark style, or Auto + dark system theme) dictates the UI chrome: popups,
+ * zoom controls, attribution bar and the WebView/map background. Light
+ * Standard/Topo tiles get light chrome so an empty map pane does not read
+ * as a dark placeholder over a light map.
+ */
+private data class MapChrome(
+    val webViewBackground: String,
+    val mapBackground: String,
+    val popupBackground: String,
+    val popupText: String,
+    val zoomButton: String,
+    val zoomText: String,
+    val zoomBorder: String,
+    val zoomButtonHover: String,
+    val zoomTextHover: String,
+    val attributionBackground: String,
+    val attributionText: String,
+    val attributionLink: String
+)
+
+private fun mapChrome(dark: Boolean) =
+    if (dark) MapChrome(
+        webViewBackground = "#121212",
+        mapBackground = "#121212",
+        popupBackground = "#242424",
+        popupText = "#e0e0e0",
+        zoomButton = "#242424",
+        zoomText = "#e0e0e0",
+        zoomBorder = "#383838",
+        zoomButtonHover = "#333333",
+        zoomTextHover = "#ffffff",
+        attributionBackground = "rgba(18, 18, 18, 0.7)",
+        attributionText = "#888888",
+        attributionLink = "#aaaaaa"
+    ) else MapChrome(
+        webViewBackground = "#e8e6e1",
+        mapBackground = "#e8e6e1",
+        popupBackground = "#ffffff",
+        popupText = "#1a1a1a",
+        zoomButton = "#ffffff",
+        zoomText = "#1a1a1a",
+        zoomBorder = "#c8c8c8",
+        zoomButtonHover = "#f0f0f0",
+        zoomTextHover = "#000000",
+        attributionBackground = "rgba(255, 255, 255, 0.8)",
+        attributionText = "#555555",
+        attributionLink = "#333333"
+    )
+
 @Composable
 fun MapView(
     latitude: Double,
@@ -70,8 +121,11 @@ fun MapView(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
+                val darkChrome = mapStyle == MapStyle.DARK || (mapStyle == MapStyle.AUTO && isDarkMode)
                 WebView(context).apply {
-                    setBackgroundColor(android.graphics.Color.parseColor("#121212"))
+                    // Match the WebView background to the tile-theme chrome so the
+                    // pre-tile pane is not a dark placeholder over a light map.
+                    setBackgroundColor(android.graphics.Color.parseColor(mapChrome(darkChrome).webViewBackground))
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(
                             view: WebView?,
@@ -141,6 +195,10 @@ fun MapView(
                 }
             },
             update = { webView ->
+                // Keep the WebView background in sync with the chrome of the
+                // (possibly style-changed) HTML being reloaded.
+                val darkChrome = mapStyle == MapStyle.DARK || (mapStyle == MapStyle.AUTO && isDarkMode)
+                webView.setBackgroundColor(android.graphics.Color.parseColor(mapChrome(darkChrome).webViewBackground))
                 // distanceUnit must be passed here as well — a reload through
                 // this path (e.g. Retry) used to regenerate the POI popups
                 // with the default metric unit.
@@ -267,11 +325,14 @@ private fun generateMapHtml(
     focusCoordinates: LocationCoordinates? = null,
     distanceUnit: DistanceUnit = DistanceUnit.METRIC
 ): String {
-    val bgColor = "#121212"
     // CartoDB dark_all tiles are rendered natively dark — no CSS filter applied.
     // CSS invert+filter is only used when darkening the standard OSM tiles (AUTO
-    // in dark system theme). Standard and Topo stay light.
+    // in dark system theme). Standard and Topo stay light. The chrome palette
+    // (popups, zoom buttons, attribution, empty-pane background) follows the
+    // tile theme so light maps never sit on a dark placeholder.
     val darkTiles = style == MapStyle.AUTO && isDarkMode
+    val darkChrome = style == MapStyle.DARK || darkTiles
+    val chrome = mapChrome(darkChrome)
     val tileFilter = if (darkTiles) {
         "filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);"
     } else {
@@ -309,16 +370,16 @@ private fun generateMapHtml(
                     padding: 0;
                     height: 300px;
                     width: 100%;
-                    background-color: $bgColor;
+                    background-color: ${chrome.mapBackground};
                     overflow: hidden;
                 }
                 #map {
                     width: 100%;
                     height: 300px;
-                    background-color: $bgColor;
+                    background-color: ${chrome.mapBackground};
                 }
                 .leaflet-container {
-                    background-color: $bgColor;
+                    background-color: ${chrome.mapBackground};
                     width: 100%;
                     height: 300px;
                 }
@@ -326,25 +387,25 @@ private fun generateMapHtml(
                     $tileFilter
                 }
                 .leaflet-bar a {
-                    background-color: #242424 !important;
-                    color: #e0e0e0 !important;
-                    border-bottom: 1px solid #383838 !important;
+                    background-color: ${chrome.zoomButton} !important;
+                    color: ${chrome.zoomText} !important;
+                    border-bottom: 1px solid ${chrome.zoomBorder} !important;
                 }
                 .leaflet-bar a:hover {
-                    background-color: #333333 !important;
-                    color: #ffffff !important;
+                    background-color: ${chrome.zoomButtonHover} !important;
+                    color: ${chrome.zoomTextHover} !important;
                 }
                 .leaflet-popup-content-wrapper, .leaflet-popup-tip {
-                    background-color: #242424 !important;
-                    color: #e0e0e0 !important;
-                    box-shadow: 0 3px 14px rgba(0,0,0,0.8) !important;
+                    background-color: ${chrome.popupBackground} !important;
+                    color: ${chrome.popupText} !important;
+                    box-shadow: 0 3px 14px rgba(0,0,0,${if (darkChrome) "0.8" else "0.3"}) !important;
                 }
                 .leaflet-control-attribution {
-                    background-color: rgba(18, 18, 18, 0.7) !important;
-                    color: #888888 !important;
+                    background-color: ${chrome.attributionBackground} !important;
+                    color: ${chrome.attributionText} !important;
                 }
                 .leaflet-control-attribution a {
-                    color: #aaaaaa !important;
+                    color: ${chrome.attributionLink} !important;
                 }
             </style>
         </head>

@@ -127,5 +127,20 @@ Still open (see "Suggested next improvements" above for details):
 - Compose UI tests for `PoiRow` / `PoiDetailBottomSheet`.
 - Split `LocationScreen.kt` (~2200 lines, all three tabs in one composable).
 New:
-- Cosmetic: `generateMapHtml` hardcodes a dark `#121212` map background even for light `Standard`/`Topo` styles (dark placeholder visible while light tiles load).
-- Doc drift: `FUNCTIONS.md`'s MapStyle line still describes Dark as "inverted dark tiles" though it now uses native CartoDB `dark_all`.
+- [x] Cosmetic: `generateMapHtml` hardcodes a dark `#121212` map background even for light `Standard`/`Topo` styles (dark placeholder visible while light tiles load). **Done in 2026-12-31 run 2** via the tile-theme-aware `MapChrome` palette.
+- [x] Doc drift: `FUNCTIONS.md`'s MapStyle line still describes Dark as "inverted dark tiles" though it now uses native CartoDB `dark_all`. **Corrected in 2026-12-31 run 2.**
+
+## Bugs fixed (2026-12-31 run 2)
+- [x] **Map-style restore silently rewrote "Standard" to "Auto"**: `LocationStore.loadMapStyle()` defaulted a missing key to the string `"Standard"` and the screen-side restore special-cased `"Standard" -> MapStyle.AUTO`, so an explicitly chosen Standard style became Auto on the next launch (and in a dark system theme that meant filtered tiles the user never asked for). The store now defaults to `"Auto"` (the actual app default) and the restore block maps labels 1:1.
+- [x] **Truncation hint lost on cached snapshots**: `NearbyPoiSnapshot` did not carry `totalMatches`, so when Overpass failed and a snapshot was replayed, `NearbyFetchResult.totalMatches` degraded to `pois.size` and the "Showing top 20 of 87 places" hint vanished. The snapshot now persists `totalMatches: Int?` (default null for backward-compatible deserialization of pre-existing saved JSON), set on fresh fetches and replayed on cache hits (repo + both screen cache-fallback paths).
+- [x] **A failed reverse-geocode hid the map and the whole nearby card**: the Location tab rendered everything inside `placeInfo?.let { … }`, so a Nominatim outage (4xx / empty / transient error) that coexisted with a *successful* Overpass fetch made the user lose the map and the POI list that just loaded. The map + nearby card now anchor on `location` (`placeInfo?.coordinates ?: location`) and only `PlaceCard` is gated on the place-name lookup.
+- [x] **Map chrome hardcoded dark in light themes** (previous backlog cosmetic): `generateMapHtml` always emitted `#121212` background, `#242424` popups and dark zoom/attribution bars even for light Standard/Topo. A `MapChrome` palette is now derived from the tile theme (dark for Dark style or Auto+dark-system, light otherwise) and applied to the WebView background (factory AND update/reload paths), map placeholder, popups, zoom controls and attribution bar.
+
+## Features added (2026-12-31 run 2)
+- [x] **One-tap recovery from an empty nearby list**: the empty-state card now offers a call-to-action — "Try a wider radius" steps `nearbyRadius` to the next preset (250 → 500 → 1000 → 2000 → 4000 → 10000 m, extracted to top-level `NEARBY_RADIUS_PRESETS` shared with the radius chips) and re-fetches; at the maximum radius with a category filter active it offers "Try all categories" instead, and offers no action at the maximum with the "all" filter.
+- [x] **DMS coordinates in the POI detail sheet**: `poiDetailRows` now always includes both decimal and DMS coordinate rows (via the existing, unit-tested `formatCoordinate`), matching `PlaceCard`'s dual-format display so the sheet offers both human-readable and surveyor-style coordinates next to the copy buttons.
+
+## Verification (2026-12-31 run 2)
+- 123/123 unit tests green locally (`testDebugUnitTest`), up from 120: 3 new — `NearbyPoiSnapshot` serialization round-trip keeping `totalMatches`, legacy JSON (no `totalMatches`) deserializing as null, and `poiDetailRows` DMS-row assertions. `assembleDebug` APK built (~19.5 MB).
+- Security scan of added lines: clean (no secrets, no injection surface, no eval/exec/shell/pickle).
+- Branch `feat/nearby-polish-map-chrome`, PR, CI, merge to `main`.

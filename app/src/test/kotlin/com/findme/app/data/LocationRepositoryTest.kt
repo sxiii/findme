@@ -156,6 +156,37 @@ class LocationRepositoryTest {
     }
 
     @Test
+    fun testNearbySnapshot_seedRetainsTotalMatchesForReplay() {
+        // The screen replays a persisted snapshot on Overpass failure; the
+        // fetch-time total must survive the seed/peek round trip so the
+        // "top N of M" truncation hint does not vanish from cached results.
+        val cached = listOf(
+            NearbyPoi(
+                name = "Cached Cafe",
+                category = "Cafe",
+                latitude = 40.7128,
+                longitude = -74.0060,
+                distanceMeters = 12.0
+            )
+        )
+        val snapshot = NearbyPoiSnapshot(
+            latitude = 40.7128,
+            longitude = -74.0060,
+            radiusMeters = 500,
+            category = "all",
+            pois = cached,
+            totalMatches = 42
+        )
+        repository.seedNearbySnapshot(snapshot)
+        assertEquals(42, repository.peekNearbySnapshot()?.totalMatches)
+        // Legacy snapshots carry no total — callers fall back to pois.size.
+        val legacy = snapshot.copy(totalMatches = null)
+        repository.seedNearbySnapshot(legacy)
+        assertNull(repository.peekNearbySnapshot()?.totalMatches)
+        repository.seedNearbySnapshot(null)
+    }
+
+    @Test
     fun testBackoffDelay_exponentialAndCapped() {
         // 1 s, 2 s, 4 s, then capped at 16 s.
         assertEquals(1_000L, repository.calculateBackoffMs(1))

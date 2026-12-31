@@ -469,7 +469,7 @@ class LocationDataTest {
             wheelchair = "yes",
             cuisine = "italian;pizza"
         )
-        val labels = poiDetailRows(poi).map { it.first }
+        val rows = poiDetailRows(poi)
         assertEquals(
             listOf(
                 "Phone",
@@ -477,11 +477,16 @@ class LocationDataTest {
                 "Opening hours",
                 "Cuisine",
                 "Wheelchair access",
-                "Coordinates"
+                "Coordinates",
+                "Coordinates (DMS)"
             ),
-            labels
+            rows.map { it.first }
         )
-        assertEquals("40.712800, -74.006000", poiDetailRows(poi).last().second)
+        // Both coordinate formats are always present: decimal stays stable,
+        // DMS rounds seconds before splitting so no "60″" rollovers.
+        val byLabel = rows.associate { it.first to it.second }
+        assertEquals("40.712800, -74.006000", byLabel["Coordinates"])
+        assertEquals("40° 42' 46\" N, 74° 0' 22\" W", byLabel["Coordinates (DMS)"])
     }
 
     @Test
@@ -493,7 +498,7 @@ class LocationDataTest {
             longitude = 2.2945
         )
         val rows = poiDetailRows(poi)
-        assertEquals(listOf("Coordinates"), rows.map { it.first })
+        assertEquals(listOf("Coordinates", "Coordinates (DMS)"), rows.map { it.first })
     }
 
     @Test
@@ -586,5 +591,41 @@ class LocationDataTest {
         assertFalse(result.fromCache)
         assertNull(result.totalMatches)
         assertNull(result.cachedAt)
+    }
+
+    @Test
+    fun nearbyPoiSnapshot_serializationRoundTrip_keepsTotalMatches() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val snapshot = NearbyPoiSnapshot(
+            latitude = 40.7128,
+            longitude = -74.0060,
+            radiusMeters = 500,
+            category = "food",
+            pois = listOf(
+                NearbyPoi(
+                    name = "Cafe",
+                    category = "Cafe",
+                    latitude = 40.71,
+                    longitude = -74.00
+                )
+            ),
+            cachedAt = 1_000L,
+            totalMatches = 42
+        )
+        val encoded = json.encodeToString(NearbyPoiSnapshot.serializer(), snapshot)
+        val decoded = json.decodeFromString(NearbyPoiSnapshot.serializer(), encoded)
+        assertEquals(42, decoded.totalMatches)
+        assertEquals(1, decoded.pois.size)
+    }
+
+    @Test
+    fun nearbyPoiSnapshot_legacyJsonWithoutTotalMatches_deserializesAsNull() {
+        // Snapshots persisted before totalMatches existed must still load:
+        // the field carries a default and the store decodes tolerantly.
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val legacy = """{"latitude":40.7128,"longitude":-74.0060,"radiusMeters":500,"category":"all","pois":[],"cachedAt":1000}"""
+        val decoded = json.decodeFromString(NearbyPoiSnapshot.serializer(), legacy)
+        assertNull(decoded.totalMatches)
+        assertEquals(500, decoded.radiusMeters)
     }
 }
