@@ -1,5 +1,11 @@
 # Improvement Plan - Findme
 
+## Priorities · 2027-01-02
+1. Finish the interrupted NearbyUi extraction and restore compilation.
+2. Give POI text full width, scroll the action strip and allow long detail sheets to scroll.
+3. Encode map labels correctly and include Android geo links when sharing places, bookmarks and POIs.
+4. Next: test large fonts and narrow screens with Compose, then localize the remaining POI labels and add opt-in Wikimedia photo previews.
+
 ## Completed UI/UX Enhancements
 - [x] **Copy Feedback**: Add a transient 'Copied!' Toast or snackbar feedback when clicking the copy buttons in `PlaceCard`.
 - [x] **Distance Unit Toggle**: Allow switching between Metric (km/m) and Imperial (mi/ft) units globally.
