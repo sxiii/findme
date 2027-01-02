@@ -1,10 +1,9 @@
 # Improvement Plan - Findme
 
-## Priorities · 2027-01-02
-1. Finish the interrupted NearbyUi extraction and restore compilation.
-2. Give POI text full width, scroll the action strip and allow long detail sheets to scroll.
-3. Encode map labels correctly and include Android geo links when sharing places, bookmarks and POIs.
-4. Next: test large fonts and narrow screens with Compose, then localize the remaining POI labels and add opt-in Wikimedia photo previews.
+## Priorities · 2027-01-02 ✓
+- [x] **Complete NearbyUi extraction + restore compilation** — PR #16 merged (CI green: build pass)
+- [x] **POI text full width; scrollable action strip; scrollable detail sheet** — PoiRow / PoiDetailBottomSheet
+- [x] **Correctly encoded map labels + geo links in shares** — new `geoUri()` helper, used everywhere
 
 ## Completed UI/UX Enhancements
 - [x] **Copy Feedback**: Add a transient 'Copied!' Toast or snackbar feedback when clicking the copy buttons in `PlaceCard`.
