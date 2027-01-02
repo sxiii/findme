@@ -367,6 +367,30 @@ purpose, inputs, outputs, and error behavior.
 **Errors:** None.
 **Side effects:** Changes the distance unit used by `PoiRow` and share text.
 
+## Screen extraction and map links (2027-01-02)
+
+The existing `PoiRow`, `PoiDetailBottomSheet`, `BookmarkRow`, `DistanceUnitToggle`,
+`EmptyStateCard`, `ErrorCard`, `ProviderCard`, and `poiIconFor` functions move to
+`ui/screens/NearbyUi.kt` with internal visibility. Their inputs, callbacks and
+behavior remain unchanged except that the detail sheet body scrolls vertically,
+and nearby actions occupy a separate horizontally scrollable row so text retains
+its full width on small screens. `MIN_TOUCH_TARGET` and radius presets are shared
+internal constants. `ProviderCard` launches links; `BookmarkRow` delegates copy,
+share, delete and selection callbacks; `poiIconFor` maps category to Material icon.
+`PoiRow` delegates detail/focus/maps/bookmark/copy/share/source/website actions.
+`ErrorCard(title, message, onRetry)` renders errors and delegates Retry.
+
+### geoUri(latitude: Double, longitude: Double, label: String? = null): String [Directions.kt]
+Returns an Android geo URI with six-decimal, locale-independent coordinates and an
+optional percent-encoded UTF-8 label. Blank labels are omitted. Pure function with
+no I/O; used by POI, place-card and map external-open actions and place shares.
+This prevents punctuation in names from being interpreted as query delimiters.
+
+### GeoUriTest
+`plainCoordinates`, `encodedLabel`, `blankLabel`, and `localeIndependent` verify
+coordinate precision, UTF-8 labels, omitted blank labels, and stable decimal dots.
+No network or Android runtime required.
+
 ## Data Classes
 
 | Class | Fields |

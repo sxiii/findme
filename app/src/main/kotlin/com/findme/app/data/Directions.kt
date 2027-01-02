@@ -1,6 +1,15 @@
 package com.findme.app.data
 
+import java.net.URLEncoder
 import java.util.Locale
+
+fun geoUri(latitude: Double, longitude: Double, label: String? = null): String {
+    val point = "${coordinateForUrl(latitude)},${coordinateForUrl(longitude)}"
+    val suffix = label?.takeIf { it.isNotBlank() }?.let {
+        "(${URLEncoder.encode(it, "UTF-8").replace("+", "%20")})"
+    }.orEmpty()
+    return "geo:$point?q=$point$suffix"
+}
 
 /** Travel modes accepted by the Google Maps `dir` API; anything else falls back to driving. */
 private val VALID_TRAVEL_MODES = setOf("driving", "walking", "bicycling", "transit")

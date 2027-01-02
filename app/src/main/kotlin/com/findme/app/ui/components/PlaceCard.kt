@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.findme.app.data.CoordinateFormat
 import com.findme.app.data.PlaceInfo
 import com.findme.app.data.formatCoordinate
+import com.findme.app.data.geoUri
 import java.util.Locale
 
 private val MIN_TOUCH_TARGET = 48.dp
@@ -127,7 +128,7 @@ fun PlaceCard(placeInfo: PlaceInfo, onBookmarkSaved: () -> Unit = {}) {
                 }
                 IconButton(
                     onClick = {
-                        val gmmIntentUri = Uri.parse("geo:${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}?q=${placeInfo.coordinates.latitude},${placeInfo.coordinates.longitude}(${placeInfo.displayName})")
+                        val gmmIntentUri = Uri.parse(geoUri(placeInfo.coordinates.latitude, placeInfo.coordinates.longitude, placeInfo.displayName))
                         val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
                             setPackage("com.google.android.apps.maps")
                         }

@@ -27,6 +27,7 @@ import com.findme.app.data.DistanceUnit
 import com.findme.app.data.LocationCoordinates
 import com.findme.app.data.NearbyPoi
 import com.findme.app.data.formatDistance
+import com.findme.app.data.geoUri
 import com.findme.app.data.baseZoomForRadius
 import com.findme.app.data.escapeForHtml
 import com.findme.app.data.escapeForJsString
@@ -286,7 +287,7 @@ fun MapView(
         SmallFloatingActionButton(
             onClick = {
                 val coordinates = focusCoordinates ?: LocationCoordinates(latitude, longitude)
-                val mapUri = Uri.parse("geo:${coordinates.latitude},${coordinates.longitude}?q=${coordinates.latitude},${coordinates.longitude}(Location)")
+                val mapUri = Uri.parse(geoUri(coordinates.latitude, coordinates.longitude, "Location"))
                 val mapIntent = Intent(Intent.ACTION_VIEW, mapUri).apply {
                     setPackage("com.google.android.apps.maps")
                 }
